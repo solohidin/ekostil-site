@@ -24,6 +24,7 @@ h1{font-size:34px;margin:4px 0 14px;letter-spacing:-.5px}
 .it small{display:block;color:var(--t2);font-size:14px}
 .it span{white-space:nowrap;font-weight:600}
 .seg{display:flex;background:rgba(120,120,128,.16);border-radius:10px;padding:2px;margin-bottom:14px;position:sticky;top:44px;z-index:4;backdrop-filter:blur(10px)}
+.seg.pay{margin:4px 0 14px;position:static;backdrop-filter:none}.seg.pay button{font-size:17px;padding:12px}.seg.pay button.on{background:var(--ac);color:#fff}
 .seg button{flex:1;padding:8px;border-radius:8px;font-size:15px}
 .seg .on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .big{background:var(--card);border-radius:14px;padding:16px;margin-bottom:16px}
@@ -83,10 +84,10 @@ function err(e){const m=(e&&e.message)||String(e||"");
 
 /* ---------- данные ---------- */
 async function loadDays(){
- const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(kind,price)").eq("master_id",S.me.id).order("day",{ascending:false}).limit(70);
+ const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(kind,price,pay)").eq("master_id",S.me.id).order("day",{ascending:false}).limit(70);
  if(error)return toast(err(error));S.days=data||[]}
 async function loadDay(id){
- const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,created_at)").eq("id",id).single();
+ const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at)").eq("id",id).single();
  if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));S.day=data}
 function devId(){let d;try{d=localStorage.getItem("eco_dev");if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));localStorage.setItem("eco_dev",d)}}catch(e){d="tmp-"+Math.random().toString(36).slice(2)+Date.now()}return d}
 async function loadRate(){S.rate=null;render();
@@ -111,7 +112,7 @@ const ask=(t,sub,fn,l,danger)=>{R={fn};sheet(`<h3>${t}</h3><p class="t2" style="
 function drawForm(){
  const items=S.cat.filter(c=>c.kind==S.c).map(c=>c.name);
  if(R.mode=="pick"){sheet(`<h3>Название</h3><div class="grp">${items.map(n=>`<div class="it" data-a="pickn" data-i="${esc(n)}">${esc(n)}<span class="gr">${R.n==n?"✓":""}</span></div>`).join("")}<div class="it" data-a="other">Другое…<span>›</span></div></div><button class="sb" data-a="back2">Назад</button>`);return}
- sheet(`<h3>${R.id?"Запись":"Новая запись"} · ${S.c=="service"?"услуга":"продажа"}</h3>${R.other?`<label>Название<input id="cn" value="${esc(R.n)}" placeholder="Введите название"></label>`:`<label>Название<button class="pick" data-a="topick"><span>${R.n?esc(R.n):"Выбрать"}</span><span class="t2">›</span></button></label>`}<label>Цена<input id="cp" type="number" inputmode="decimal" value="${esc(R.p)}" placeholder="0"></label><button class="pb" data-a="saverow">Сохранить</button>${R.id?`<button class="sb rd" data-a="delrow">Удалить запись</button>`:""}<button class="sb" data-a="x">Отмена</button>`)}
+ sheet(`<h3>${R.id?"Запись":"Новая запись"} · ${S.c=="service"?"услуга":"продажа"}</h3>${R.other?`<label>Название<input id="cn" value="${esc(R.n)}" placeholder="Введите название"></label>`:`<label>Название<button class="pick" data-a="topick"><span>${R.n?esc(R.n):"Выбрать"}</span><span class="t2">›</span></button></label>`}<label>Цена<input id="cp" type="number" inputmode="decimal" value="${esc(R.p)}" placeholder="0"></label><div class="seg pay"><button data-a="setpay" data-i="cash" class="${R.pay=='cash'?'on':''}">Нал</button><button data-a="setpay" data-i="card" class="${R.pay=='card'?'on':''}">Безнал</button></div><button class="pb" data-a="saverow">Сохранить</button>${R.id?`<button class="sb rd" data-a="delrow">Удалить запись</button>`:""}<button class="sb" data-a="x">Отмена</button>`)}
 const keep=()=>{const p=$("#cp"),n=$("#cn");if(p)R.p=p.value;if(n)R.n=n.value};
 
 function render(){
@@ -131,7 +132,7 @@ function render(){
   let body="";
   if(o)body=`<p class="t2" style="text-align:center;margin-top:30px">В этот день вы отдыхали</p>`;
   else{const rs=d.records.filter(r=>r.kind==c);
-   body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><span class="t2">записей: ${rs.length}</span></div><div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),"",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button><button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
+   body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><span class="t2">нал ${fm(rs.filter(r=>r.pay!="card").reduce((a,r)=>a+Number(r.price),0))} · безнал ${fm(rs.filter(r=>r.pay=="card").reduce((a,r)=>a+Number(r.price),0))}</span><span class="t2">записей: ${rs.length}</span></div><div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button><button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
   app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="refresh">↻</button></header><main><h1>${fd(d.day)}</h1>${head}${body}</main>`;return}
  const hasT=S.days.some(d=>d.day==today());
  app.innerHTML=`${off}<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center"><button class="lk" style="font-size:17px;font-weight:600" data-a="rate">🔥 Рейтинг</button><button class="lk" data-a="me">👤</button></span></header><main><h1>Мои дни</h1>${seg()}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${S.days.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}`}
@@ -169,13 +170,14 @@ const A={
    const{data,error}=await sb.rpc("set_day_off");if(error)return toast(err(error));
    await loadDay(data);await loadDays();S.v="day";render()},"Поставить выходной")},
  async yes(){const f=R.fn;close();await f()},
- addrow(){R={id:null,n:"",p:"",mode:"form"};drawForm()},
- row(e,i){const r=S.day.records.find(x=>x.id==i);const inCat=S.cat.some(c=>c.kind==r.kind&&c.name==r.name);R={id:r.id,n:r.name,p:r.price,mode:"form",other:!inCat};drawForm()},
+ addrow(){R={id:null,n:"",p:"",pay:"",mode:"form"};drawForm()},
+ row(e,i){const r=S.day.records.find(x=>x.id==i);const inCat=S.cat.some(c=>c.kind==r.kind&&c.name==r.name);R={id:r.id,n:r.name,p:r.price,pay:r.pay,mode:"form",other:!inCat};drawForm()},
+ setpay(e,i){keep();R.pay=i;drawForm()},
  topick(){keep();R.mode="pick";drawForm()},back2(){R.mode="form";drawForm()},
  pickn(e,i){R.n=i;R.other=false;R.mode="form";drawForm()},
  other(){R.n="";R.other=true;R.mode="form";drawForm()},
- async saverow(){keep();const n=R.n.trim(),p=R.p;if(!n)return toast("Выберите или введите название");if(p===""||!(+p>=0))return toast("Введите цену");
-  const q=R.id?await sb.from("records").update({name:n,price:+p}).eq("id",R.id):await sb.from("records").insert({day_id:S.day.id,kind:S.c,name:n,price:+p});
+ async saverow(){keep();const n=R.n.trim(),p=R.p;if(!n)return toast("Выберите или введите название");if(p===""||!(+p>=0))return toast("Введите цену");if(!R.pay)return toast("Выберите оплату: нал или безнал");
+  const q=R.id?await sb.from("records").update({name:n,price:+p,pay:R.pay}).eq("id",R.id):await sb.from("records").insert({day_id:S.day.id,kind:S.c,name:n,price:+p,pay:R.pay});
   if(q.error)return toast(err(q.error));close();await loadDay(S.day.id);render()},
  delrow(){const id=R.id;ask("Удалить запись?","Это действие нельзя отменить.",async()=>{const q=await sb.from("records").delete().eq("id",id);if(q.error)return toast(err(q.error));await loadDay(S.day.id);render()},"Удалить",1)},
  closeday(){if(!navigator.onLine)return toast("Нет соединения. Закрыть день можно, когда связь вернётся");
