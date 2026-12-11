@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e0501b">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ЭкоСтиль">
@@ -45,7 +45,7 @@ h2{font-size:13px;color:var(--t2);text-transform:uppercase;margin:18px 0 6px 4px
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:90%;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:21}
 .sheet h3{margin:0 0 12px;font-size:18px}
 label{display:block;font-size:13px;color:var(--t2);margin-bottom:10px}
-input,select{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radius:12px;background:var(--card);color:var(--tx);font:17px inherit}
+input,select{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radius:12px;background:var(--card);color:var(--tx);font-size:17px;font-family:inherit}
 .pad{padding:70px 16px;max-width:380px;margin:0 auto}
 .offb{position:fixed;left:0;right:0;top:0;background:var(--rd);color:#fff;text-align:center;font-size:14px;padding:4px;z-index:25}
 #tt{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:14px;font-size:14px;z-index:30;display:none;max-width:90%;text-align:center}
@@ -73,7 +73,7 @@ const isOff=s=>s=="off"||s=="off_auto";
 const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки"};
 const CATN={service:"услуги",sale:"продажи",both:"услуги и продажи"};
 const KN={service:"Услуги",sale:"Продажи"};
-let S={v:"boot",tab:"rating",c:"service",scope:"today",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},rate:null,dd:null},R=null;
+let S={v:"boot",tab:"rating",c:"service",scope:"today",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null},R=null;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${esc(i)}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
@@ -107,18 +107,26 @@ function err(e){const m=(e&&e.message)||String(e||"");
 
 /* ---------- данные ---------- */
 async function all(q){let out=[],i=0;for(;;){const{data,error}=await q().range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;i+=1000}return out}
+const SELD="id,master_id,day,point_id,status,manual,arrived_at,left_at,records(kind,price)";
 async function loadBase(){
  try{
-  const since=addD(today(),-70);
-  const [pe,po,rp,dy,ca,se]=await Promise.all([
+  const [pe,po,rp,ca,se]=await Promise.all([
    all(()=>sb.from("profiles").select("id,name,login,role,cat,point_id,active").order("name").order("id")),
    all(()=>sb.from("points").select("id,name,active,last_seen").order("name").order("id")),
    all(()=>sb.from("reports").select("id,master_id,kind,date_from,date_to,fixed").order("date_to",{ascending:false}).order("id",{ascending:false})),
-   all(()=>sb.from("days").select("id,master_id,day,point_id,status,manual,arrived_at,left_at,records(kind,price)").gte("day",since).order("day",{ascending:false}).order("id")),
    all(()=>sb.from("catalog").select("id,kind,name,hidden,sort").order("sort").order("name").order("id")),
    all(()=>sb.from("settings").select("key,value"))]);
-  S.people=pe;S.points=po;S.reps=rp;S.days=dy;S.catalog=ca;S.settings=Object.fromEntries(se.map(x=>[x.key,x.value]));
+  /* загружаем дни с начала самого старого активного периода, но не глубже 150 дней и не короче 70 */
+  let since=addD(today(),-70);const lim=addD(today(),-150),seen=new Set();
+  rp.forEach(r=>{const k=r.master_id+r.kind;if(seen.has(k))return;seen.add(k);const m=pe.find(p=>p.id==r.master_id);const f=addD(r.date_to,1);if(m&&m.active&&f<since)since=f<lim?lim:f});
+  const dy=await all(()=>sb.from("days").select(SELD).gte("day",since).order("day",{ascending:false}).order("id"));
+  S.people=pe;S.points=po;S.reps=rp;S.days=dy;S.catalog=ca;S.settings=Object.fromEntries(se.map(x=>[x.key,x.value]));S.since=since;
  }catch(e){toast(err(e))}}
+async function ensureRange(mid,from,to){
+ if(from>=S.since)return;
+ try{const rows=await all(()=>sb.from("days").select(SELD).eq("master_id",mid).gte("day",from).lte("day",to).order("day",{ascending:false}).order("id"));
+  const ids=new Set(S.days.map(d=>d.id));rows.forEach(d=>{if(!ids.has(d.id))S.days.push(d)});
+  S.days.sort((a,b)=>b.day.localeCompare(a.day)||a.id-b.id)}catch(e){toast(err(e))}}
 async function loadRate(){
  S.rate=null;render();
  const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.scope});
@@ -160,7 +168,7 @@ function vReps(){
  if(S.rm=="fin"){
   const rs=S.reps.filter(r=>r.kind==c).slice(0,100);
   return kseg()+seg+grp(rs.map(r=>{const ds=mDays(r.master_id).filter(d=>d.day>=r.date_from&&d.day<=r.date_to);
-   return it("frep",r.id,esc(nm(r.master_id)),`${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}`,ds.length?fm(ds.reduce((a,d)=>a+sumK(d.records,c),0))+" ›":"—")}).join("")||none("Завершённых отчётов нет"))}
+   return it("frep",r.id,esc(nm(r.master_id)),`${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}`,ds.length?fm(ds.reduce((a,d)=>a+sumK(d.records,c),0))+" ›":"›")}).join("")||none("Завершённых отчётов нет"))}
  return kseg()+seg+grp(masters().map(m=>{const l=lastTo(m.id,c),ds=actDays(m.id,c),open=ds.filter(d=>d.status=="open").length;
   return it("rep",m.id,esc(m.name),(l?`закрыт до ${fd(l)}`:"ещё не закрывался")+(open?` · <span class="gr">день открыт</span>`:""),fm(ds.reduce((a,d)=>a+sumK(d.records,c),0))+" ›")}).join("")||none("Мастеров пока нет"))}
 function vMast(){
@@ -180,7 +188,8 @@ function vPts(){
  return h}
 function vSet(){
  let h="";
- if(isSuper())h+=`<h2>Справочники</h2>`+grp(it("cat","service","Каталог услуг","","›")+it("cat","sale","Каталог продаж","","›"))+`<h2>Структура</h2>`+grp(it("ptsE",0,"Точки","","›")+it("ppl",0,"Сотрудники и терминалы","","›")+it("prm",0,"Параметры","","›"))+`<p class="t2" style="font-size:13px;margin:0 4px 16px">Данные хранятся 2 месяца. Дни старше удаляются ночью, только если уже вошли в завершённые отчёты.</p>`;
+ if(isSuper())h+=`<h2>Справочники</h2>`+grp(it("cat","service","Каталог услуг","","›")+it("cat","sale","Каталог продаж","","›"))+`<h2>Структура</h2>`+grp(it("ptsE",0,"Точки","","›")+it("ppl",0,"Сотрудники и терминалы","","›")+it("prm",0,"Параметры","","›"))+`<p class="t2" style="font-size:13px;margin:0 4px 16px">Хранятся последние ${esc(S.settings.keep_reports||10)} завершённых отчётов каждого мастера (услуги и продажи отдельно). Когда завершается следующий, самый старый удаляется целиком вместе с записями. Дни вне завершённых отчётов не удаляются.</p>`;
+ h+=`<h2>Данные</h2>`+grp(it("xl",0,"Выгрузка в Excel","","›"));
  h+=`<h2>Профиль</h2>`+grp(it("",0,"Имя","",esc(S.me.name))+it("",0,"Роль","",ROLE[S.me.role]+(S.me.cat?" · "+CATN[S.me.cat]:"")))+`<button class="sb rd" data-a="out">Выйти</button>`;
  return h}
 const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки"};
@@ -196,7 +205,7 @@ function pRep(t){
 function pFrep(t){
  const r=S.reps.find(x=>x.id==t.id);if(!r)return hdr(back)+"<main></main>";const c=r.kind;
  const ds=mDays(r.master_id).filter(d=>d.day>=r.date_from&&d.day<=r.date_to),sum=ds.reduce((a,d)=>a+sumK(d.records,c),0),n=ds.reduce((a,d)=>a+cntK(d.records,c),0);
- return hdr(back,ref)+`<main><h1>${esc(nm(r.master_id))}</h1><div class="big"><span class="t2">${KN[c]} · ${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}</span><b>${ds.length?fm(sum):"—"}</b><span class="t2">записей: ${n} · дней: ${ds.length}</span></div>`+(ds.length?"":`<p class="t2">Подробностей нет: данные старше 2 месяцев удаляются.</p>`)+grp(ds.map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day),esc(pn(d.point_id)),fm(sumK(d.records,c))+" ›")).join(""))+`</main>`}
+ return hdr(back,ref)+`<main><h1>${esc(nm(r.master_id))}</h1><div class="big"><span class="t2">${KN[c]} · ${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}</span><b>${ds.length?fm(sum):"—"}</b><span class="t2">записей: ${n} · дней: ${ds.length}</span></div>`+(ds.length?"":`<p class="t2">Подробности удалены: отчёт вышел за лимит хранения.</p>`)+grp(ds.map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day),esc(pn(d.point_id)),fm(sumK(d.records,c))+" ›")).join(""))+`</main>`}
 function pMst(t){
  const m=S.people.find(p=>p.id==t.id),c=S.c;
  return hdr(back,ref)+`<main><h1>${esc(m.name)}</h1>${kseg()}`+grp(it("",0,"Логин","",esc(m.login)))+
@@ -222,7 +231,7 @@ function pPerson(t){
   (p.id==S.me.id?"":`<button class="sb ${p.active?"rd":""}" data-a="toggle" data-i="${p.id}">${p.active?"Отключить":"Включить"}</button>`)+`<p class="t2" style="font-size:13px">Удалять сотрудников нельзя: их дни и отчёты останутся в истории. Отключённый не может войти.</p></main>`}
 function pPrm(){
  const s=S.settings;
- return hdr(back)+`<main><h1>Параметры</h1><div class="grp" style="padding:4px 14px"><label>Делитель рейтинга<input id="p1" type="number" inputmode="decimal" value="${esc(s.rating_divisor||5)}"></label><label>Автовыходной, если нет отметки (время)<input id="p2" type="time" value="${esc(s.auto_off||"20:00")}"></label><label>Автозакрытие открытого дня (время)<input id="p3" type="time" value="${esc(s.auto_close||"23:59")}"></label></div><button class="pb" data-a="prm2">Сохранить</button><p class="t2" style="font-size:13px">Часовой пояс: Красноярск. Новый делитель влияет на весь рейтинг сразу.</p></main>`}
+ return hdr(back)+`<main><h1>Параметры</h1><div class="grp" style="padding:4px 14px"><label>Делитель рейтинга<input id="p1" type="number" inputmode="decimal" value="${esc(s.rating_divisor||5)}"></label><label>Автовыходной, если нет отметки (время)<input id="p2" type="time" value="${esc(s.auto_off||"20:00")}"></label><label>Автозакрытие открытого дня (время)<input id="p3" type="time" value="${esc(s.auto_close||"23:59")}"></label><label>Сколько завершённых отчётов хранить у мастера (отдельно услуги и продажи)<input id="p4" type="number" inputmode="numeric" min="1" value="${esc(s.keep_reports||10)}"></label></div><button class="pb" data-a="prm2">Сохранить</button><p class="t2" style="font-size:13px">Часовой пояс: Красноярск. Новый делитель влияет на весь рейтинг сразу.</p></main>`}
 
 function render(){
  const off=navigator.onLine?"":`<div class="offb">Нет соединения</div>`;
@@ -247,7 +256,33 @@ const keepP=()=>{R.role=val("f_r")||R.role;R.name=val("f_n");R.login=val("f_l");
 const top=()=>S.stack[S.stack.length-1];
 async function reload(){await loadBase();if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
 async function newTmp(){return supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"eco-tmp"}})}
+function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";e.onload=ok;e.onerror=()=>no(new Error("Не удалось загрузить библиотеку Excel. Проверьте интернет"));document.head.appendChild(e)})}
+async function doExport(from,to){
+ const rows=await all(()=>sb.from("days").select("id,master_id,day,point_id,status,arrived_at,left_at,records(kind,name,price,created_at)").gte("day",from).lte("day",to).order("day").order("id"));
+ if(!rows.length)return false;
+ const ks=kinds(),K={service:"Услуга",sale:"Продажа"};
+ const rec=[["Дата","Мастер","Точка","Тип","Название","Цена","Время"]];
+ const dys=[["Дата","Мастер","Точка","Статус","Приход","Уход"]],tot={};
+ ks.forEach(k=>dys[0].push(KN[k]+", шт",KN[k]+", сумма"));
+ rows.forEach(d=>{const m=nm(d.master_id),pt=isOff(d.status)?"":pn(d.point_id);
+  const rs=d.records.filter(r=>ks.includes(r.kind)).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  rs.forEach(r=>rec.push([fd(d.day),m,pt,K[r.kind],r.name,Number(r.price),hm(r.created_at)]));
+  const row=[fd(d.day),m,pt,ST[d.status][0],hm(d.arrived_at),hm(d.left_at)];
+  const t=tot[d.master_id]||(tot[d.master_id]={m,days:0,v:{}});if(!isOff(d.status))t.days++;
+  ks.forEach(k=>{const n=cntK(rs,k),sm=sumK(rs,k);row.push(n,sm);const q=t.v[k]||(t.v[k]=[0,0]);q[0]+=n;q[1]+=sm});
+  dys.push(row)});
+ const sm=[["Мастер","Рабочих дней"]];ks.forEach(k=>sm[0].push(KN[k]+", шт",KN[k]+", сумма"));
+ Object.values(tot).sort((a,b)=>a.m.localeCompare(b.m,"ru")).forEach(t=>{const r=[t.m,t.days];ks.forEach(k=>{const q=t.v[k]||[0,0];r.push(q[0],q[1])});sm.push(r)});
+ const rp=[["Мастер","Тип","С","По","Исправлен"]];
+ S.reps.filter(r=>ks.includes(r.kind)&&r.date_to>=from&&r.date_from<=to).sort((a,b)=>a.date_from.localeCompare(b.date_from)).forEach(r=>rp.push([nm(r.master_id),KN[r.kind],fd(r.date_from),fd(r.date_to),r.fixed?"да":""]));
+ await loadXlsx();
+ const wb=XLSX.utils.book_new();
+ [["Итоги",sm,[22,14,14,14,14,14]],["Записи",rec,[12,22,22,10,28,12,8]],["Дни",dys,[12,22,22,20,9,9,12,14,12,14]],["Отчёты",rp,[22,10,12,12,10]]].forEach(([n,a,w])=>{const ws=XLSX.utils.aoa_to_sheet(a);ws["!cols"]=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n)});
+ XLSX.writeFile(wb,"ЭкоСтиль_"+from+"_"+to+".xlsx");return true}
 const A={
+ xl(){const t=today();R={};sheet(`<h3>Выгрузка в Excel</h3><p class="t2" style="margin:0 0 8px">Файл содержит листы: Итоги, Записи, Дни, Отчёты. Самый старый отчёт удаляется, когда завершается новый сверх лимита, поэтому выгружайте файл заранее.</p><label>С<input id="x1" type="date" value="${addD(t,-92)}"></label><label>По<input id="x2" type="date" value="${t}"></label><button class="pb" data-a="xl2">Скачать</button><button class="sb" data-a="x">Отмена</button>`)},
+ async xl2(){const a=val("x1"),b=val("x2");if(!a||!b||a>b)return toast("Проверьте даты");toast("Готовлю файл…");
+  try{const ok=await doExport(a,b);if(!ok)return toast("За этот период данных нет");close();toast("Файл готов")}catch(e){toast(err(e))}},
  async login(){const l=val("l1").trim().toLowerCase(),p=val("l2");if(!l||!p)return toast("Введите логин и пароль");
   const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
   if(error)return toast(err(error));await afterLogin(data.user)},
@@ -259,13 +294,14 @@ const A={
  kind(e,i){S.c=i;render();if(S.tab=="rating"&&!S.stack.length)loadRate()},
  scope(e,i){S.scope=i;loadRate()},rm(e,i){S.rm=i;render()},
  pd(e,i){S.pday=addD(S.pday,+i);render()},
- rep(e,i){push({v:"rep",id:i})},frep(e,i){const r=S.reps.find(x=>x.id==i);if(r){S.c=r.kind;push({v:"frep",id:r.id})}},mst(e,i){push({v:"mst",id:i})},
+ rep(e,i){push({v:"rep",id:i})},async frep(e,i){const r=S.reps.find(x=>x.id==i);if(r){S.c=r.kind;await ensureRange(r.master_id,r.date_from,r.date_to);push({v:"frep",id:r.id})}},mst(e,i){push({v:"mst",id:i})},
  async day(e,i){if(await loadDD(+i))push({v:"day",id:+i})},
  cat(e,i){push({v:"cat",k:i})},ptsE(){push({v:"ptsE"})},ppl(){push({v:"ppl"})},prm(){push({v:"prm"})},person(e,i){push({v:"person",id:i})},
  /* отчеты */
  fin(e,i){const c=S.c,l=lastTo(i,c),ds=actDays(i,c);if(!ds.length)return toast("В периоде нет дней");
   const from=l?addD(l,1):ds[ds.length-1].day,done=ds.filter(d=>d.status!="open").map(d=>d.day).sort().pop();
-  R={mid:i};sheet(`<h3>Завершить отчёт · ${KN[c]}</h3><p class="t2" style="margin:0 0 8px">Период начинается с ${fd(from)}. Выберите дату «До» (включительно). Дни с открытой сменой завершить нельзя.</p><label>До<input id="fdt" type="date" min="${from}" max="${today()}" value="${done&&done>=from?done:from}"></label><button class="pb" data-a="fin2">Завершить</button><button class="sb" data-a="x">Отмена</button>`)},
+  const keep=+(S.settings.keep_reports||10),hist=S.reps.filter(r=>r.master_id==i&&r.kind==c),old=hist.length>=keep?hist[hist.length-1]:null;
+  R={mid:i};sheet(`<h3>Завершить отчёт · ${KN[c]}</h3>${old?`<p class="rd" style="margin:0 0 8px">Лимит хранения ${keep}. Самый старый отчёт (${fd(old.date_from)} – ${fd(old.date_to)}) будет удалён вместе с записями. Перед этим можно сделать выгрузку в Excel.</p>`:""}<p class="t2" style="margin:0 0 8px">Период начинается с ${fd(from)}. Выберите дату «До» (включительно). Дни с открытой сменой завершить нельзя.</p><label>До<input id="fdt" type="date" min="${from}" max="${today()}" value="${done&&done>=from?done:from}"></label><button class="pb" data-a="fin2">Завершить</button><button class="sb" data-a="x">Отмена</button>`)},
  async fin2(){const to=val("fdt");if(!to)return toast("Выберите дату");
   const{error}=await sb.rpc("finish_report",{p_master:R.mid,p_kind:S.c,p_to:to});if(error)return toast(err(error));close();await reload();toast("Отчёт завершён")},
  undo(e,i){ask("Отменить последнее завершение?","Период снова станет активным.",async()=>{const{error}=await sb.rpc("undo_last_report",{p_master:i,p_kind:S.c});if(error)return toast(err(error));await reload();toast("Отменено")},"Отменить",1)},
@@ -307,8 +343,8 @@ const A={
  async setcat2(){const{error}=await sb.from("profiles").update({cat:val("sc")}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
  async toggle(e,i){const p=S.people.find(x=>x.id==i);const{error}=await sb.from("profiles").update({active:!p.active}).eq("id",i);if(error)return toast(err(error));await reload()},
  /* параметры */
- async prm2(){const d=+val("p1"),a=val("p2"),c=val("p3");if(!(d>0))return toast("Делитель должен быть больше нуля");if(!a||!c)return toast("Укажите время");
-  const{error}=await sb.from("settings").upsert([{key:"rating_divisor",value:String(d)},{key:"auto_off",value:a},{key:"auto_close",value:c}]);
+ async prm2(){const d=+val("p1"),a=val("p2"),c=val("p3"),kp=Math.floor(+val("p4"));if(!(kp>=1))return toast("Количество отчётов: минимум 1");if(!(d>0))return toast("Делитель должен быть больше нуля");if(!a||!c)return toast("Укажите время");
+  const{error}=await sb.from("settings").upsert([{key:"rating_divisor",value:String(d)},{key:"auto_off",value:a},{key:"auto_close",value:c},{key:"keep_reports",value:String(kp)}]);
   if(error)return toast(err(error));await reload();toast("Сохранено")}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
