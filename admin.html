@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e0501b">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ЭкоСтиль">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>ЭкоСтиль · Управление</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);color-scheme:light;--bg:#f2f2f7;--card:#fff;--tx:#000;--t2:#8e8e93;--ln:#e5e5ea;--ac:#007aff;--gr:#34c759;--or:#ff9500;--rd:#ff3b30}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#000;--card:#1c1c1e;--tx:#fff;--t2:#98989f;--ln:#38383a;--ac:#0a84ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+#app{max-width:560px;margin:0 auto;padding-bottom:100px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 16px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.lk{color:var(--ac);padding:8px 0;font-size:20px}
+main{padding:0 16px}
+h1{font-size:34px;margin:4px 0 14px;letter-spacing:-.5px}
+h2{font-size:13px;color:var(--t2);text-transform:uppercase;margin:18px 0 6px 4px;font-weight:500}
+.grp{background:var(--card);border-radius:14px;overflow:hidden;margin:0 0 16px}
+.it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px;border-bottom:1px solid var(--ln);cursor:pointer}
+.it:last-child{border:0}
+.it small{display:block;color:var(--t2);font-size:14px}
+.it span{white-space:nowrap;font-weight:600}
+.seg{display:flex;background:rgba(120,120,128,.16);border-radius:10px;padding:2px;margin-bottom:14px}
+.seg button{flex:1;padding:8px;border-radius:8px;font-size:15px}
+.seg .on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.big{background:var(--card);border-radius:14px;padding:16px;margin-bottom:16px}
+.big b{font-size:36px;display:block;letter-spacing:-1px}
+.tag{font-size:13px;padding:3px 9px;border-radius:10px;background:rgba(120,120,128,.16);font-weight:500}
+.gr{color:var(--gr)}.or{color:var(--or)}.t2{color:var(--t2)}.rd{color:var(--rd)}
+.pb{display:block;width:100%;background:var(--ac);color:#fff;border-radius:14px;padding:16px;font-weight:600;margin-top:10px}
+.sb{display:block;width:100%;padding:14px;color:var(--ac);border-radius:14px;background:rgba(120,120,128,.12);margin-top:8px}
+.sb.rd{color:var(--rd)}
+.nav{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:14px;padding:4px 8px;margin-bottom:14px}
+.nav button{font-size:26px;padding:6px 14px;color:var(--ac)}.nav button:disabled{color:var(--t2);opacity:.4}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs div{display:flex;width:100%;max-width:560px}
+.tabs button{flex:1;padding:8px 0 6px;font-size:11px;color:var(--t2)}
+.tabs button i{display:block;font-style:normal;font-size:22px}
+.tabs .on{color:var(--ac)}
+.bk{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:90%;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:21}
+.sheet h3{margin:0 0 12px;font-size:18px}
+label{display:block;font-size:13px;color:var(--t2);margin-bottom:10px}
+input,select{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radius:12px;background:var(--card);color:var(--tx);font:17px inherit}
+.pad{padding:70px 16px;max-width:380px;margin:0 auto}
+.offb{position:fixed;left:0;right:0;top:0;background:var(--rd);color:#fff;text-align:center;font-size:14px;padding:4px;z-index:25}
+#tt{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:14px;font-size:14px;z-index:30;display:none;max-width:90%;text-align:center}
+</style></head>
+<body>
+<div id="app"></div><div id="sh"></div><div id="tt"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+(()=>{
+if(!window.supabase||!window.CFG){document.body.textContent="Не загрузились библиотеки. Проверьте интернет и обновите страницу.";return}
+const sb=supabase.createClient(CFG.url,CFG.key);
+const $=s=>document.querySelector(s),app=$("#app"),sh=$("#sh"),TZ="Asia/Krasnoyarsk";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fm=n=>new Intl.NumberFormat("ru-RU").format(n);
+const fr=n=>Number(n).toLocaleString("ru-RU",{maximumFractionDigits:1});
+const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:TZ});
+const addD=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const fd=s=>s.split("-").reverse().join(".");
+const fs=s=>s.slice(8)+"."+s.slice(5,7);
+const hm=t=>t?new Date(t).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:TZ}):"—";
+const val=id=>{const e=$("#"+id);return e?e.value:""};
+const ST={open:["Открыт","gr"],closed:["Закрыт","t2"],auto_closed:["Закрыт авто","or"],off:["Выходной","or"],off_auto:["Выходной (авто)","or"]};
+const isOff=s=>s=="off"||s=="off_auto";
+const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки"};
+const CATN={service:"услуги",sale:"продажи",both:"услуги и продажи"};
+const KN={service:"Услуги",sale:"Продажи"};
+let S={v:"boot",tab:"rating",c:"service",scope:"today",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},rate:null,dd:null},R=null;
+const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)};
+const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
+const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${esc(i)}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
+const grp=h=>`<div class="grp">${h}</div>`;
+const none=t=>`<div class="it t2" style="cursor:default">${t}</div>`;
+const isSuper=()=>S.me.role=="super";
+const canFin=()=>S.me.role=="super"||S.me.role=="admin";
+const kinds=()=>isSuper()||S.me.cat=="both"?["service","sale"]:[S.me.cat];
+const sumK=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
+const cntK=(rs,k)=>(rs||[]).filter(r=>r.kind==k).length;
+const nm=id=>(S.people.find(p=>p.id==id)||{}).name||"—";
+const pn=id=>(S.points.find(p=>p.id==id)||{}).name||"—";
+const masters=()=>S.people.filter(p=>p.role=="master"&&p.active);
+const mDays=id=>S.days.filter(d=>d.master_id==id);
+const lastTo=(id,k)=>{const r=S.reps.find(x=>x.master_id==id&&x.kind==k);return r?r.date_to:null};
+const actDays=(id,k)=>{const l=lastTo(id,k);return mDays(id).filter(d=>!l||d.day>l)};
+function err(e){const m=(e&&e.message)||String(e||"");
+ if(m.includes("open_days"))return"В этом периоде есть незакрытые дни. Выберите дату раньше";
+ if(m.includes("bad_range"))return"Неверная дата завершения";
+ if(m.includes("no_days"))return"У мастера ещё нет дней";
+ if(m.includes("day_exists"))return"На эту дату день уже есть";
+ if(m.includes("login_taken"))return"Такой логин уже занят";
+ if(m.includes("bad_login"))return"Логин: латиница и цифры, минимум 3 символа";
+ if(m.includes("short_pass"))return"Пароль: минимум 6 символов";
+ if(m.includes("forbidden"))return"Нет прав на это действие";
+ if(m.includes("duplicate")||m.includes("23505"))return"Такое значение уже есть";
+ if(m.includes("Invalid login"))return"Неверный логин или пароль";
+ if(m.includes("rate limit")||m.includes("sending"))return"Supabase не дал создать вход (лимит писем). В Supabase → Authentication → Providers → Email выключите «Confirm email» и повторите";
+ if(/fetch|network/i.test(m))return"Нет соединения";
+ return"Ошибка: "+m}
+
+/* ---------- данные ---------- */
+async function all(q){let out=[],i=0;for(;;){const{data,error}=await q().range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;i+=1000}return out}
+async function loadBase(){
+ try{
+  const since=addD(today(),-70);
+  const [pe,po,rp,dy,ca,se]=await Promise.all([
+   all(()=>sb.from("profiles").select("id,name,login,role,cat,point_id,active").order("name").order("id")),
+   all(()=>sb.from("points").select("id,name,active,last_seen").order("name").order("id")),
+   all(()=>sb.from("reports").select("id,master_id,kind,date_from,date_to,fixed").order("date_to",{ascending:false}).order("id",{ascending:false})),
+   all(()=>sb.from("days").select("id,master_id,day,point_id,status,manual,arrived_at,left_at,records(kind,price)").gte("day",since).order("day",{ascending:false}).order("id")),
+   all(()=>sb.from("catalog").select("id,kind,name,hidden,sort").order("sort").order("name").order("id")),
+   all(()=>sb.from("settings").select("key,value"))]);
+  S.people=pe;S.points=po;S.reps=rp;S.days=dy;S.catalog=ca;S.settings=Object.fromEntries(se.map(x=>[x.key,x.value]));
+ }catch(e){toast(err(e))}}
+async function loadRate(){
+ S.rate=null;render();
+ const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.scope});
+ if(error){toast(err(error));S.rate=[]}else S.rate=data||[];
+ render()}
+async function loadDD(id){
+ const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,master_id,point_id,records(id,kind,name,price,created_at)").eq("id",id).single();
+ if(error){toast(err(error));return false}
+ data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));
+ data.log=[];
+ if(isSuper()){const l=await sb.from("day_log").select("at,note").eq("day_id",id).order("at");data.log=l.data||[]}
+ S.dd=data;return true}
+async function afterLogin(user){
+ const{data:p,error}=await sb.from("profiles").select("id,name,login,role,cat,active").eq("id",user.id).single();
+ if(error||!p||!p.active){await sb.auth.signOut();S.v="login";render();return toast("Учётная запись не настроена или отключена")}
+ if(p.role=="master"){location.href="index.html";return}
+ if(p.role=="point"){location.href="terminal.html";return}
+ S.me=p;if(!kinds().includes(S.c))S.c=kinds()[0];
+ S.v="app";await loadBase();render();if(S.tab=="rating")loadRate()}
+
+/* ---------- оболочка ---------- */
+const hdr=(l,r)=>`<header>${l}${r||""}</header>`;
+const back=`<button class="lk" data-a="back">‹ Назад</button>`;
+const ref=`<button class="lk" data-a="refresh">↻</button>`;
+const kseg=()=>kinds().length>1?`<div class="seg">${kinds().map(k=>`<button class="${k==S.c?"on":""}" data-a="kind" data-i="${k}">${KN[k]}</button>`).join("")}</div>`:"";
+function sheet(h){sh.innerHTML=`<div class="bk" data-a="x"></div><div class="sheet">${h}</div>`}
+const close=()=>{sh.innerHTML=""};
+const ask=(t,sub,fn,l,danger)=>{R={fn};sheet(`<h3>${t}</h3><p class="t2" style="margin:0 0 6px">${sub}</p><button class="pb" ${danger?'style="background:var(--rd)"':""} data-a="yes">${l}</button><button class="sb" data-a="x">Отмена</button>`)};
+const push=o=>{S.stack.push(o);render();scrollTo(0,0)};
+
+/* ---------- вкладки ---------- */
+function vRating(){
+ const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.scope?"on":""}" data-a="scope" data-i="${k}">${l}</button>`).join("")}</div>`;
+ const med=["🥇","🥈","🥉"];
+ const rows=S.rate===null?none("Загрузка…"):S.rate.map((r,i)=>it("",0,`${med[i]||(i+1)+"."} ${esc(r.r_name)}`,`записей: ${r.r_cnt}`,`🔥 ${fr(r.r_fire)}`)).join("")||none("Мастеров пока нет");
+ return kseg()+sc+grp(rows)+`<p class="t2" style="font-size:13px;margin:0 4px">Огонёк дня = сумма ÷ ${esc(S.settings.rating_divisor||5)} × количество. Считаются только закрытые дни.</p>`}
+function vReps(){
+ const c=S.c,seg=`<div class="seg">${[["act","Активные"],["fin","Завершённые"]].map(([k,l])=>`<button class="${k==S.rm?"on":""}" data-a="rm" data-i="${k}">${l}</button>`).join("")}</div>`;
+ if(S.rm=="fin"){
+  const rs=S.reps.filter(r=>r.kind==c).slice(0,100);
+  return kseg()+seg+grp(rs.map(r=>{const ds=mDays(r.master_id).filter(d=>d.day>=r.date_from&&d.day<=r.date_to);
+   return it("frep",r.id,esc(nm(r.master_id)),`${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}`,ds.length?fm(ds.reduce((a,d)=>a+sumK(d.records,c),0))+" ›":"—")}).join("")||none("Завершённых отчётов нет"))}
+ return kseg()+seg+grp(masters().map(m=>{const l=lastTo(m.id,c),ds=actDays(m.id,c),open=ds.filter(d=>d.status=="open").length;
+  return it("rep",m.id,esc(m.name),(l?`закрыт до ${fd(l)}`:"ещё не закрывался")+(open?` · <span class="gr">день открыт</span>`:""),fm(ds.reduce((a,d)=>a+sumK(d.records,c),0))+" ›")}).join("")||none("Мастеров пока нет"))}
+function vMast(){
+ const t=today();
+ return grp(masters().map(m=>{const d=S.days.find(x=>x.master_id==m.id&&x.day==t);
+  return it("mst",m.id,esc(m.name),d&&!isOff(d.status)?esc(pn(d.point_id)):"",d?tag(d.status)+" ›":'<span class="t2">нет отметки ›</span>')}).join("")||none("Мастеров пока нет"))}
+function vPts(){
+ const c=S.c,t=today(),dd=S.days.filter(d=>d.day==S.pday),min=addD(t,-70);
+ const wd=new Date(S.pday+"T00:00:00").toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
+ const nav=`<div class="nav"><button data-a="pd" data-i="-1" ${S.pday<=min?"disabled":""}>‹</button><b>${wd}${S.pday==t?" · сегодня":""}</b><button data-a="pd" data-i="1" ${S.pday>=t?"disabled":""}>›</button></div>`;
+ let h=kseg()+nav;
+ S.points.filter(p=>p.active).forEach(p=>{
+  const rows=dd.filter(d=>d.point_id==p.id&&!isOff(d.status)),on=p.last_seen&&Date.now()-new Date(p.last_seen)<150000;
+  h+=`<h2>${esc(p.name)} ${on?'<span class="gr">· терминал на связи</span>':""}</h2>`+grp(rows.map(d=>it("day",d.id,esc(nm(d.master_id)),`${hm(d.arrived_at)} – ${d.status=="open"?"работает":hm(d.left_at)}`,fm(sumK(d.records,c))+" ›")).join("")||none("Никого"))});
+ const offs=dd.filter(d=>isOff(d.status));
+ if(offs.length)h+=`<h2>Выходной</h2>`+grp(offs.map(d=>it("",0,esc(nm(d.master_id)),"",tag(d.status))).join(""));
+ return h}
+function vSet(){
+ let h="";
+ if(isSuper())h+=`<h2>Справочники</h2>`+grp(it("cat","service","Каталог услуг","","›")+it("cat","sale","Каталог продаж","","›"))+`<h2>Структура</h2>`+grp(it("ptsE",0,"Точки","","›")+it("ppl",0,"Сотрудники и терминалы","","›")+it("prm",0,"Параметры","","›"))+`<p class="t2" style="font-size:13px;margin:0 4px 16px">Данные хранятся 2 месяца. Дни старше удаляются ночью, только если уже вошли в завершённые отчёты.</p>`;
+ h+=`<h2>Профиль</h2>`+grp(it("",0,"Имя","",esc(S.me.name))+it("",0,"Роль","",ROLE[S.me.role]+(S.me.cat?" · "+CATN[S.me.cat]:"")))+`<button class="sb rd" data-a="out">Выйти</button>`;
+ return h}
+const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки"};
+function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["set","⚙️"]].map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}</button>`).join("")}</div></nav>`}
+
+/* ---------- вложенные страницы ---------- */
+function pRep(t){
+ const m=S.people.find(p=>p.id==t.id),c=S.c,l=lastTo(t.id,c),ds=actDays(t.id,c),sum=ds.reduce((a,d)=>a+sumK(d.records,c),0);
+ const hist=S.reps.filter(r=>r.master_id==t.id&&r.kind==c);
+ return hdr(back,ref)+`<main><h1>${esc(m.name)}</h1>${kseg()}<div class="big"><span class="t2">${KN[c]} · ${l?"с "+fd(addD(l,1)):"с первого дня"}</span><b>${fm(sum)}</b><span class="t2">дней в периоде: ${ds.length}${l?" · последний отчёт до "+fd(l):""}</span></div>`+
+  (canFin()?`<button class="pb" data-a="fin" data-i="${m.id}">Завершить отчёт</button>${hist.length?`<button class="sb rd" data-a="undo" data-i="${m.id}">Отменить последнее завершение (${fd(hist[0].date_from)} – ${fd(hist[0].date_to)})</button>`:""}`:"")+
+  `<h2>Дни в периоде</h2>`+grp(ds.map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),esc(pn(d.point_id)),(d.status=="open"?tag("open")+" ":"")+fm(sumK(d.records,c))+" ›")).join("")||none("Дней пока нет"))+`</main>`}
+function pFrep(t){
+ const r=S.reps.find(x=>x.id==t.id);if(!r)return hdr(back)+"<main></main>";const c=r.kind;
+ const ds=mDays(r.master_id).filter(d=>d.day>=r.date_from&&d.day<=r.date_to),sum=ds.reduce((a,d)=>a+sumK(d.records,c),0),n=ds.reduce((a,d)=>a+cntK(d.records,c),0);
+ return hdr(back,ref)+`<main><h1>${esc(nm(r.master_id))}</h1><div class="big"><span class="t2">${KN[c]} · ${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}</span><b>${ds.length?fm(sum):"—"}</b><span class="t2">записей: ${n} · дней: ${ds.length}</span></div>`+(ds.length?"":`<p class="t2">Подробностей нет: данные старше 2 месяцев удаляются.</p>`)+grp(ds.map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day),esc(pn(d.point_id)),fm(sumK(d.records,c))+" ›")).join(""))+`</main>`}
+function pMst(t){
+ const m=S.people.find(p=>p.id==t.id),c=S.c;
+ return hdr(back,ref)+`<main><h1>${esc(m.name)}</h1>${kseg()}`+grp(it("",0,"Логин","",esc(m.login)))+
+  (isSuper()?`<button class="sb" data-a="mday" data-i="${m.id}">Открыть день вручную</button><button class="sb" data-a="unbind" data-i="${m.id}">Отвязать телефон</button>`:"")+
+  `<h2>Дни</h2>`+grp(mDays(m.id).map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),esc(pn(d.point_id)),(d.status=="open"?tag("open")+" ":"")+fm(sumK(d.records,c))+" ›")).join("")||none("Дней пока нет"))+`</main>`}
+function pDay(){
+ const d=S.dd;if(!d)return"";const c=S.c,rs=d.records.filter(r=>r.kind==c);
+ return hdr(back,ref)+`<main><h1>${fd(d.day)}</h1>`+grp(it("",0,"Мастер","",esc(nm(d.master_id)))+it("",0,"Статус","",tag(d.status))+(isOff(d.status)?"":it("",0,"Точка","",esc(pn(d.point_id)))+it("",0,"Приход","",hm(d.arrived_at)+(d.manual?" (вручную)":""))+it("",0,"Уход","",hm(d.left_at))))+
+  (isOff(d.status)?"":kseg()+`<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sumK(d.records,c))}</b><span class="t2">записей: ${rs.length}</span></div>`+grp(rs.map(r=>it(isSuper()?"row":"",r.id,esc(r.name),"",fm(r.price)+(isSuper()?" ›":""))).join("")||none("Записей нет"))+(isSuper()?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>`:""))+
+  (d.log.length?`<h2>История правок</h2>`+grp(d.log.map(l=>it("",0,esc(l.note),new Date(l.at).toLocaleString("ru-RU",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),"")).join("")):"")+`</main>`}
+function pCat(t){
+ const rs=S.catalog.filter(c=>c.kind==t.k);
+ return hdr(back)+`<main><h1>${KN[t.k]}</h1>`+grp(rs.map(c=>it("cedit",c.id,esc(c.name)+(c.hidden?' <span class="t2">· скрыто</span>':""),"","›")).join("")||none("Пока пусто"))+`<button class="pb" data-a="cadd" data-i="${t.k}">Добавить</button></main>`}
+function pPtsE(){
+ return hdr(back)+`<main><h1>Точки</h1>`+grp(S.points.map(p=>it("pedit",p.id,esc(p.name)+(p.active?"":' <span class="t2">· отключена</span>'),"","›")).join("")||none("Точек нет"))+`<button class="pb" data-a="padd">Добавить точку</button><p class="t2" style="font-size:13px">Чтобы точка заработала, создайте для неё терминал: Сотрудники и терминалы → Добавить → роль «Терминал точки».</p></main>`}
+function pPpl(){
+ const order=["super","owner","admin","master","point"];
+ return hdr(back)+`<main><h1>Сотрудники</h1><button class="pb" style="margin:0 0 16px" data-a="padd2">Добавить</button>`+order.map(r=>{const ps=S.people.filter(p=>p.role==r);return ps.length?`<h2>${ROLE[r]}</h2>`+grp(ps.map(p=>it("person",p.id,esc(p.name)+(p.active?"":' <span class="t2">· отключён</span>'),esc(p.login)+(p.cat?" · "+CATN[p.cat]:"")+(p.point_id?" · "+esc(pn(p.point_id)):""),"›")).join("")):""}).join("")+`</main>`}
+function pPerson(t){
+ const p=S.people.find(x=>x.id==t.id);
+ return hdr(back)+`<main><h1>${esc(p.name)}</h1>`+grp(it("",0,"Логин","",esc(p.login))+it("",0,"Роль","",ROLE[p.role])+(p.cat?it("",0,"Категория","",CATN[p.cat]):"")+(p.point_id?it("",0,"Точка","",esc(pn(p.point_id))):"")+it("",0,"Статус","",p.active?'<span class="gr">активен</span>':'<span class="t2">отключён</span>'))+
+  `<button class="sb" data-a="pass" data-i="${p.id}">Сменить пароль</button>`+(p.role=="master"?`<button class="sb" data-a="unbind" data-i="${p.id}">Отвязать телефон</button>`:"")+(p.role=="admin"||p.role=="owner"?`<button class="sb" data-a="setcat" data-i="${p.id}">Изменить категорию</button>`:"")+
+  (p.id==S.me.id?"":`<button class="sb ${p.active?"rd":""}" data-a="toggle" data-i="${p.id}">${p.active?"Отключить":"Включить"}</button>`)+`<p class="t2" style="font-size:13px">Удалять сотрудников нельзя: их дни и отчёты останутся в истории. Отключённый не может войти.</p></main>`}
+function pPrm(){
+ const s=S.settings;
+ return hdr(back)+`<main><h1>Параметры</h1><div class="grp" style="padding:4px 14px"><label>Делитель рейтинга<input id="p1" type="number" inputmode="decimal" value="${esc(s.rating_divisor||5)}"></label><label>Автовыходной, если нет отметки (время)<input id="p2" type="time" value="${esc(s.auto_off||"20:00")}"></label><label>Автозакрытие открытого дня (время)<input id="p3" type="time" value="${esc(s.auto_close||"23:59")}"></label></div><button class="pb" data-a="prm2">Сохранить</button><p class="t2" style="font-size:13px">Часовой пояс: Красноярск. Новый делитель влияет на весь рейтинг сразу.</p></main>`}
+
+function render(){
+ const off=navigator.onLine?"":`<div class="offb">Нет соединения</div>`;
+ if(S.v=="boot"){app.innerHTML=`<div class="pad t2">Загрузка…</div>`;return}
+ if(S.v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
+ const top=S.stack[S.stack.length-1];
+ if(top){const P={rep:pRep,frep:pFrep,mst:pMst,day:pDay,cat:pCat,ptsE:pPtsE,ppl:pPpl,person:pPerson,prm:pPrm}[top.v];app.innerHTML=off+P(top);return}
+ const T={rating:vRating,rep:vReps,mast:vMast,pts:vPts,set:vSet}[S.tab];
+ app.innerHTML=`${off}${hdr(`<span class="t2">${esc(S.me.name)}</span>`,ref)}<main><h1>${TT[S.tab]}</h1>${T()}</main>${tabbar()}`}
+
+/* ---------- формы ---------- */
+const opts=(a,sel)=>a.map(([v,l])=>`<option value="${esc(v)}" ${v==sel?"selected":""}>${esc(l)}</option>`).join("");
+function recForm(){
+ const names=S.catalog.filter(c=>c.kind==R.kind&&!c.hidden).map(c=>c.name);
+ sheet(`<h3>${R.id?"Запись":"Новая запись"} · ${R.kind=="service"?"услуга":"продажа"}</h3><label>Название<input id="rn" list="dl" value="${esc(R.n)}" placeholder="Название"><datalist id="dl">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label><label>Цена<input id="rp" type="number" inputmode="decimal" value="${esc(R.p)}" placeholder="0"></label><button class="pb" data-a="saverow">Сохранить</button>${R.id?`<button class="sb rd" data-a="delrow">Удалить запись</button>`:""}<button class="sb" data-a="x">Отмена</button>`)}
+function personForm(){
+ const r=R.role,needCat=r=="admin"||r=="owner";
+ sheet(`<h3>Новый сотрудник</h3><label>Роль<select id="f_r">${opts([["master","Мастер"],["admin","Администратор"],["owner","Владелец"],["point","Терминал точки"]],r)}</select></label><label>${r=="point"?"Название терминала":"Имя"}<input id="f_n" value="${esc(R.name)}"></label><label>Логин (латиницей)<input id="f_l" autocapitalize="none" value="${esc(R.login)}"></label><label>Пароль (минимум 6 символов)<input id="f_p" value="${esc(R.pass)}"></label>${needCat?`<label>Что видит<select id="f_c">${opts([["service","Услуги"],["sale","Продажи"],["both","Услуги и продажи"]],R.cat)}</select></label>`:""}${r=="point"?`<label>Точка<select id="f_t">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]),R.pid)}</select></label>`:""}<button class="pb" data-a="saveppl">Создать</button><button class="sb" data-a="x">Отмена</button>`)}
+const keepP=()=>{R.role=val("f_r")||R.role;R.name=val("f_n");R.login=val("f_l");R.pass=val("f_p");if($("#f_c"))R.cat=val("f_c");if($("#f_t"))R.pid=val("f_t")};
+
+/* ---------- действия ---------- */
+const top=()=>S.stack[S.stack.length-1];
+async function reload(){await loadBase();if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
+async function newTmp(){return supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"eco-tmp"}})}
+const A={
+ async login(){const l=val("l1").trim().toLowerCase(),p=val("l2");if(!l||!p)return toast("Введите логин и пароль");
+  const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
+  if(error)return toast(err(error));await afterLogin(data.user)},
+ async out(){await sb.auth.signOut();S={...S,v:"login",me:null,stack:[]};render()},
+ x(){close()},async yes(){const f=R.fn;close();await f()},
+ back(){S.stack.pop();render()},
+ async refresh(){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()},
+ async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate()},
+ kind(e,i){S.c=i;render();if(S.tab=="rating"&&!S.stack.length)loadRate()},
+ scope(e,i){S.scope=i;loadRate()},rm(e,i){S.rm=i;render()},
+ pd(e,i){S.pday=addD(S.pday,+i);render()},
+ rep(e,i){push({v:"rep",id:i})},frep(e,i){const r=S.reps.find(x=>x.id==i);if(r){S.c=r.kind;push({v:"frep",id:r.id})}},mst(e,i){push({v:"mst",id:i})},
+ async day(e,i){if(await loadDD(+i))push({v:"day",id:+i})},
+ cat(e,i){push({v:"cat",k:i})},ptsE(){push({v:"ptsE"})},ppl(){push({v:"ppl"})},prm(){push({v:"prm"})},person(e,i){push({v:"person",id:i})},
+ /* отчеты */
+ fin(e,i){const c=S.c,l=lastTo(i,c),ds=actDays(i,c);if(!ds.length)return toast("В периоде нет дней");
+  const from=l?addD(l,1):ds[ds.length-1].day,done=ds.filter(d=>d.status!="open").map(d=>d.day).sort().pop();
+  R={mid:i};sheet(`<h3>Завершить отчёт · ${KN[c]}</h3><p class="t2" style="margin:0 0 8px">Период начинается с ${fd(from)}. Выберите дату «До» (включительно). Дни с открытой сменой завершить нельзя.</p><label>До<input id="fdt" type="date" min="${from}" max="${today()}" value="${done&&done>=from?done:from}"></label><button class="pb" data-a="fin2">Завершить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async fin2(){const to=val("fdt");if(!to)return toast("Выберите дату");
+  const{error}=await sb.rpc("finish_report",{p_master:R.mid,p_kind:S.c,p_to:to});if(error)return toast(err(error));close();await reload();toast("Отчёт завершён")},
+ undo(e,i){ask("Отменить последнее завершение?","Период снова станет активным.",async()=>{const{error}=await sb.rpc("undo_last_report",{p_master:i,p_kind:S.c});if(error)return toast(err(error));await reload();toast("Отменено")},"Отменить",1)},
+ /* мастер */
+ unbind(e,i){const m=S.people.find(p=>p.id==i);ask("Отвязать телефон?","Мастер "+esc(m.name)+" сможет войти с нового телефона, и тот станет его единственным.",async()=>{const{error}=await sb.rpc("reset_device",{p_login:m.login});if(error)return toast(err(error));toast("Телефон отвязан")},"Отвязать")},
+ mday(e,i){R={mid:i};sheet(`<h3>Открыть день вручную</h3><label>Точка<select id="md1">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]))}</select></label><label>Дата<input id="md2" type="date" max="${today()}" value="${today()}"></label><label>Время прихода<input id="md3" type="time" value="10:00"></label><button class="pb" data-a="mday2">Открыть</button><button class="sb" data-a="x">Отмена</button>`)},
+ async mday2(){const p=val("md1"),d=val("md2"),t=val("md3");if(!p||!d||!t)return toast("Заполните все поля");
+  const{error}=await sb.rpc("open_day_manual",{p_master:R.mid,p_point:+p,p_day:d,p_time:t});if(error)return toast(err(error));close();await reload();toast("День открыт")},
+ /* записи */
+ addrow(){R={id:null,kind:S.c,n:"",p:""};recForm()},
+ row(e,i){const r=S.dd.records.find(x=>x.id==i);R={id:r.id,kind:r.kind,n:r.name,p:r.price};recForm()},
+ async saverow(){const n=val("rn").trim(),p=val("rp");if(!n)return toast("Введите название");if(p===""||!(+p>=0))return toast("Введите цену");
+  const q=R.id?await sb.from("records").update({name:n,price:+p}).eq("id",R.id):await sb.from("records").insert({day_id:S.dd.id,kind:R.kind,name:n,price:+p});
+  if(q.error)return toast(err(q.error));close();await reload();toast("Сохранено. Правка записана в историю")},
+ delrow(){const id=R.id;ask("Удалить запись?","Это действие нельзя отменить. Оно будет записано в историю.",async()=>{const q=await sb.from("records").delete().eq("id",id);if(q.error)return toast(err(q.error));await reload()},"Удалить",1)},
+ /* каталог */
+ cadd(e,i){R={k:i};sheet(`<h3>Новая позиция · ${KN[i].toLowerCase()}</h3><label>Название<input id="cn"></label><button class="pb" data-a="cadd2">Добавить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async cadd2(){const n=val("cn").trim();if(!n)return toast("Введите название");const mx=Math.max(0,...S.catalog.filter(c=>c.kind==R.k).map(c=>c.sort));
+  const{error}=await sb.from("catalog").insert({kind:R.k,name:n,sort:mx+1});if(error)return toast(err(error));close();await reload()},
+ cedit(e,i){const c=S.catalog.find(x=>x.id==i);R={id:c.id};sheet(`<h3>Позиция</h3><label>Название<input id="cn" value="${esc(c.name)}"></label><button class="pb" data-a="cedit2">Сохранить</button><button class="sb" data-a="chide">${c.hidden?"Показывать мастерам":"Скрыть от мастеров"}</button><p class="t2" style="font-size:13px">Скрытая позиция не пропадает из старых записей.</p><button class="sb" data-a="x">Отмена</button>`)},
+ async cedit2(){const n=val("cn").trim();if(!n)return toast("Введите название");const{error}=await sb.from("catalog").update({name:n}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
+ async chide(){const c=S.catalog.find(x=>x.id==R.id);const{error}=await sb.from("catalog").update({hidden:!c.hidden}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
+ /* точки */
+ padd(){R={id:null};sheet(`<h3>Новая точка</h3><label>Название<input id="pn"></label><button class="pb" data-a="padd3">Добавить</button><button class="sb" data-a="x">Отмена</button>`)},
+ pedit(e,i){const p=S.points.find(x=>x.id==i);R={id:p.id};sheet(`<h3>Точка</h3><label>Название<input id="pn" value="${esc(p.name)}"></label><button class="pb" data-a="padd3">Сохранить</button><button class="sb ${p.active?"rd":""}" data-a="ptog">${p.active?"Отключить точку":"Включить точку"}</button><button class="sb" data-a="x">Отмена</button>`)},
+ async padd3(){const n=val("pn").trim();if(!n)return toast("Введите название");const q=R.id?await sb.from("points").update({name:n}).eq("id",R.id):await sb.from("points").insert({name:n});if(q.error)return toast(err(q.error));close();await reload()},
+ async ptog(){const p=S.points.find(x=>x.id==R.id);const{error}=await sb.from("points").update({active:!p.active}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
+ /* сотрудники */
+ padd2(){R={role:"master",name:"",login:"",pass:"",cat:"both",pid:(S.points.find(p=>p.active)||{}).id};personForm()},
+ async saveppl(){keepP();const{role,name,login,pass}=R,lg=login.trim().toLowerCase();
+  if(!name.trim())return toast("Введите имя");if(!/^[a-z0-9._-]{3,}$/.test(lg))return toast("Логин: латиница и цифры, минимум 3 символа");if(pass.length<6)return toast("Пароль: минимум 6 символов");
+  if(role=="point"&&!R.pid)return toast("Сначала создайте точку");
+  const{error}=await sb.rpc("create_staff",{p_login:lg,p_pass:pass,p_name:name.trim(),p_role:role,p_cat:role=="admin"||role=="owner"?R.cat:null,p_point:role=="point"?+R.pid:null});
+  if(error)return toast(err(error));
+  close();await reload();toast("Сотрудник создан. Логин: "+lg)},
+ pass(e,i){R={id:i};sheet(`<h3>Новый пароль</h3><label>Пароль (минимум 6 символов)<input id="np"></label><button class="pb" data-a="pass2">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async pass2(){const p=val("np");if(p.length<6)return toast("Минимум 6 символов");const{error}=await sb.rpc("set_user_password",{p_id:R.id,p_pass:p});if(error)return toast(err(error));close();toast("Пароль изменён")},
+ setcat(e,i){const p=S.people.find(x=>x.id==i);R={id:i};sheet(`<h3>Что видит</h3><label>Категория<select id="sc">${opts([["service","Услуги"],["sale","Продажи"],["both","Услуги и продажи"]],p.cat)}</select></label><button class="pb" data-a="setcat2">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async setcat2(){const{error}=await sb.from("profiles").update({cat:val("sc")}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
+ async toggle(e,i){const p=S.people.find(x=>x.id==i);const{error}=await sb.from("profiles").update({active:!p.active}).eq("id",i);if(error)return toast(err(error));await reload()},
+ /* параметры */
+ async prm2(){const d=+val("p1"),a=val("p2"),c=val("p3");if(!(d>0))return toast("Делитель должен быть больше нуля");if(!a||!c)return toast("Укажите время");
+  const{error}=await sb.from("settings").upsert([{key:"rating_divisor",value:String(d)},{key:"auto_off",value:a},{key:"auto_close",value:c}]);
+  if(error)return toast(err(error));await reload();toast("Сохранено")}
+};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
+document.addEventListener("change",e=>{if(e.target.id=="f_r"){keepP();personForm()}});
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login()});
+addEventListener("online",render);addEventListener("offline",render);
+document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="app"&&!sh.innerHTML){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()}});
+(async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
+})();
+</script></body></html>

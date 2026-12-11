@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon-192.png">
+<title>ЭкоСтиль · терминал</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#000;color:#fff;font:18px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+#app{width:100%;max-width:520px;padding:24px}
+h1{font-size:clamp(32px,8vw,54px);margin:0 0 28px;letter-spacing:-1px}
+button{font:inherit;border:0;cursor:pointer;color:#fff;background:#e0501b;border-radius:22px;padding:22px 30px;width:100%;font-size:26px;font-weight:700}
+input{display:block;width:100%;margin:0 0 12px;padding:16px;border:0;border-radius:14px;background:#1c1c1e;color:#fff;font:20px inherit}
+.qr{background:#fff;border-radius:24px;padding:14px;width:min(80vw,420px);margin:0 auto 16px}
+.qr svg{width:100%;height:auto;display:block}
+.t{font-size:40px;font-weight:700}
+.m{color:#98989f;min-height:28px;margin-top:14px}
+.e{color:#ffd60a}
+</style></head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
+<script>
+(()=>{
+if(!window.supabase||!window.CFG||!window.qrcode){document.body.textContent="Не загрузились библиотеки. Проверьте интернет и обновите страницу.";return}
+const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById("app");
+let name="",timer=null,pingT=null;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function login(msg){clearInterval(timer);
+ app.innerHTML=`<h1>Вход терминала</h1><input id="l1" placeholder="Логин" autocapitalize="none" autocomplete="username"><input id="l2" type="password" placeholder="Пароль" autocomplete="current-password"><button id="go">Войти</button><div class="m e" id="m">${esc(msg||"")}</div>`;
+ document.getElementById("go").onclick=async()=>{
+  const l=document.getElementById("l1").value.trim().toLowerCase(),p=document.getElementById("l2").value,m=document.getElementById("m");
+  if(!l||!p){m.textContent="Введите логин и пароль";return}
+  const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
+  if(error){m.textContent="Неверный логин или пароль";return}
+  await after(data.user)}}
+async function after(user){
+ const{data:p}=await sb.from("profiles").select("role,point_id").eq("id",user.id).single();
+ if(!p||p.role!="point"){await sb.auth.signOut();return login("Это не учётная запись точки")}
+ const{data:pt}=await sb.from("points").select("name").eq("id",p.point_id).single();
+ name=pt?pt.name:"Точка";home();ping();clearInterval(pingT);pingT=setInterval(ping,60000)}
+const ping=()=>sb.rpc("point_ping");
+function home(msg){clearInterval(timer);
+ app.innerHTML=`<h1>${esc(name)}</h1><button id="get">Получить код</button><div class="m e" id="m">${esc(msg||"")}</div>`;
+ document.getElementById("get").onclick=getCode}
+async function getCode(){
+ const b=document.getElementById("get");b.disabled=true;
+ const{data,error}=await sb.rpc("request_qr");
+ if(error){return home("Нет соединения. Попробуйте ещё раз")}
+ const q=qrcode(0,"M");q.addData(data);q.make();
+ let left=10;
+ app.innerHTML=`<h1>${esc(name)}</h1><div class="qr">${q.createSvgTag({cellSize:4,margin:1,scalable:true})}</div><div class="t" id="t">${left}</div><div class="m">Наведите камеру телефона</div>`;
+ timer=setInterval(()=>{left--;if(left<=0){home();return}document.getElementById("t").textContent=left},1000)}
+(async()=>{const{data}=await sb.auth.getSession();if(data.session)await after(data.session.user);else login()})();
+})();
+</script></body></html>
