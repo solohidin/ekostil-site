@@ -28,6 +28,7 @@ h2{font-size:13px;color:var(--t2);text-transform:uppercase;margin:18px 0 6px 4px
 .seg button{flex:1;padding:8px;border-radius:8px;font-size:15px}
 .seg .on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .big{background:var(--card);border-radius:14px;padding:16px;margin-bottom:16px}
+.pays{display:flex;gap:10px;margin:12px 0 10px}.pays div{flex:1;background:rgba(120,120,128,.16);border-radius:10px;padding:8px 12px}.pays span{display:block;font-size:13px;color:var(--t2)}.pays strong{display:block;font-size:20px;margin-top:2px}
 .big b{font-size:36px;display:block;letter-spacing:-1px}
 .tag{font-size:13px;padding:3px 9px;border-radius:10px;background:rgba(120,120,128,.16);font-weight:500}
 .gr{color:var(--gr)}.or{color:var(--or)}.t2{color:var(--t2)}.rd{color:var(--rd)}
@@ -84,7 +85,7 @@ const isSuper=()=>S.me.role=="super";
 const canFin=()=>S.me.role=="super"||S.me.role=="admin";
 const kinds=()=>isSuper()||S.me.cat=="both"?["service","sale"]:[S.me.cat];
 const sumP=(rs,k,p)=>(rs||[]).filter(r=>r.kind==k&&(p=="card"?r.pay=="card":r.pay!="card")).reduce((a,r)=>a+Number(r.price),0);
-const payLine=(rs,k)=>`нал ${fm(sumP(rs,k,"cash"))} · безнал ${fm(sumP(rs,k,"card"))}`;
+const payLine=(rs,k)=>`</span><div class="pays"><div><span>Нал</span><strong>${fm(sumP(rs,k,"cash"))}</strong></div><div><span>Безнал</span><strong>${fm(sumP(rs,k,"card"))}</strong></div></div><span class="t2">`;
 const sumK=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
 const cntK=(rs,k)=>(rs||[]).filter(r=>r.kind==k).length;
 const nm=id=>(S.people.find(p=>p.id==id)||{}).name||"—";
