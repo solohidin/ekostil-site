@@ -42,6 +42,8 @@ h2{font-size:13px;color:var(--t2);text-transform:uppercase;margin:18px 0 6px 4px
 .tabs button{flex:1;padding:8px 0 6px;font-size:11px;color:var(--t2)}
 .tabs button i{display:block;font-style:normal;font-size:22px}
 .tabs .on{color:var(--ac)}
+.bb{max-width:82%;padding:9px 12px;border-radius:16px;margin:0 0 8px;word-wrap:break-word;white-space:pre-wrap}.bb small{display:block;font-size:11px;opacity:.7;margin-top:3px;white-space:normal}.bb.me{margin-left:auto;background:var(--ac);color:#fff}.bb.ot{background:var(--card)}
+.cmp{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--ln);display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto}.cmp input{margin:0;flex:1}.cmp button{background:var(--ac);color:#fff;border-radius:12px;padding:0 18px;font-size:20px}
 .bk{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:90%;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:21}
 .sheet h3{margin:0 0 12px;font-size:18px}
@@ -75,7 +77,7 @@ const isOff=s=>s=="off"||s=="off_auto";
 const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки",hr:"Админ по персоналу"};
 const CATN={service:"услуги",sale:"продажи",both:"услуги и продажи"};
 const KN={service:"Услуги",sale:"Продажи"};
-let S={v:"boot",tab:"rating",c:"service",scope:"today",rk:"service",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null},R=null;
+let S={v:"boot",tab:"rating",c:"service",scope:"today",rk:"service",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null,ords:[],unr:0,om:"act",od:null,omsgs:[],draft:""},R=null;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${esc(i)}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
@@ -151,7 +153,7 @@ async function afterLogin(user){
  if(p.role=="master"){location.href="index.html";return}
  if(p.role=="point"){location.href="terminal.html";return}
  S.me=p;if(!kinds().includes(S.c))S.c=kinds()[0];
- S.v="app";await loadBase();render();if(S.tab=="rating")loadRate()}
+ S.v="app";await loadBase();await loadOrders();render();if(S.tab=="rating")loadRate()}
 
 /* ---------- оболочка ---------- */
 const hdr=(l,r)=>`<header>${l}${r||""}</header>`;
@@ -195,14 +197,39 @@ function vPts(){
  const offs=dd.filter(d=>isOff(d.status));
  if(offs.length)h+=`<h2>Выходной</h2>`+grp(offs.map(d=>it("",0,esc(nm(d.master_id)),"",tag(d.status))).join(""));
  return h}
+function vOrd(){
+ const seg=`<div class="seg">${[["act","Активные"],["done","Выполненные"]].map(([k,l])=>`<button class="${k==S.om?"on":""}" data-a="om" data-i="${k}">${l}</button>`).join("")}</div>`;
+ const rows=S.ords.filter(o=>S.om=="done"?o.status=="done":o.status!="done").map(o=>it("ord",o.id,esc(o.title),esc(nm(o.master_id))+(o.point_id?" · "+esc(pn(o.point_id)):"")+" · "+stamp(o.updated_at),`<span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span>${o.un?` <b class="rd">${o.un}</b>`:""} ›`)).join("");
+ return seg+grp(rows||none("Заказов нет"))}
+function pOrd(){
+ const o=S.od;if(!o)return"";
+ const st=`<div class="seg">${["new","in_progress","done"].map(k=>`<button class="${k==o.status?"on":""}" data-a="ost" data-i="${k}">${OS[k][0]}</button>`).join("")}</div>`;
+ return hdr(back,`<button class="lk" data-a="ordref">↻</button>`)+`<main style="padding-bottom:70px"><h1 style="font-size:26px">${esc(o.title)}</h1><p class="t2" style="margin:0 0 12px">${esc(nm(o.master_id))}${o.point_id?" · "+esc(pn(o.point_id)):""}</p>${st}${S.omsgs.map(bub).join("")}</main><div class="cmp"><input id="mt" placeholder="Сообщение" value="${esc(S.draft)}"><button data-a="msend">➤</button></div>`}
 function vSet(){
  let h="";
  if(isSuper())h+=`<h2>Справочники</h2>`+grp(it("cat","service","Каталог услуг","","›")+it("cat","sale","Каталог продаж","","›"))+`<h2>Структура</h2>`+grp(it("ptsE",0,"Точки","","›")+it("ppl",0,"Сотрудники и терминалы","","›")+it("prm",0,"Параметры","","›"))+`<p class="t2" style="font-size:13px;margin:0 4px 16px">Хранятся последние ${esc(S.settings.keep_reports||10)} завершённых отчётов каждого мастера (услуги и продажи отдельно). Когда завершается следующий, самый старый удаляется целиком вместе с записями. Дни вне завершённых отчётов не удаляются.</p>`;
  if(!isHr())h+=`<h2>Данные</h2>`+grp(it("xl",0,"Выгрузка в Excel","","›"));
  h+=`<h2>Профиль</h2>`+grp(it("",0,"Имя","",esc(S.me.name))+it("",0,"Роль","",ROLE[S.me.role]+(S.me.cat?" · "+CATN[S.me.cat]:"")))+`<button class="sb rd" data-a="out">Выйти</button>`;
  return h}
-const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки"};
-function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}</button>`).join("")}</div></nav>`}
+const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки",ord:"Заказы"};
+const OS={new:["Новый","or"],in_progress:["В работе","gr"],done:["Выполнен","t2"]};
+const canOrd=()=>isSuper()||isHr();
+const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
+const bub=m=>`<div class="bb ${m.side=="staff"?"me":"ot"}"><div>${esc(m.body)}</div><small>${m.side=="staff"?(m.sender==S.me.id?"Вы":esc(nm(m.sender))):esc(nm(m.sender))} · отправлено ${stamp(m.created_at)} · ${m.read_at?"прочитано "+stamp(m.read_at):"не прочитано"}</small></div>`;
+async function loadOrders(){if(!canOrd())return;
+ const a=await sb.from("orders").select("id,master_id,point_id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(150);
+ if(a.error)return;
+ const u=await sb.from("order_messages").select("order_id").is("read_at",null).eq("side","master");
+ const m={};(u.data||[]).forEach(x=>m[x.order_id]=(m[x.order_id]||0)+1);
+ S.ords=(a.data||[]).map(o=>({...o,un:m[o.id]||0}));S.unr=S.ords.reduce((n,o)=>n+o.un,0)}
+async function loadThread(id){
+ await sb.rpc("order_open",{p_order:id});
+ const o=await sb.from("orders").select("id,master_id,point_id,title,status").eq("id",id).single();
+ const m=await sb.from("order_messages").select("id,sender,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id");
+ if(o.error||m.error){toast(err(o.error||m.error));return false}
+ S.od=o.data;S.omsgs=m.data||[];return true}
+const sig=()=>{const t=S.stack[S.stack.length-1];return t&&t.v=="ord"?JSON.stringify(S.omsgs.map(m=>[m.id,m.read_at]))+(S.od&&S.od.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]))};
+function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["ord","📦"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")&&!(k=="ord"&&!canOrd())).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}${k=="ord"&&S.unr?` <b class="rd">${S.unr}</b>`:""}</button>`).join("")}</div></nav>`}
 
 /* ---------- вложенные страницы ---------- */
 function pRep(t){
@@ -249,8 +276,8 @@ function render(){
  if(S.v=="boot"){app.innerHTML=`<div class="pad t2">Загрузка…</div>`;return}
  if(S.v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
  const top=S.stack[S.stack.length-1];
- if(top){const P={rep:pRep,frep:pFrep,mst:pMst,day:pDay,cat:pCat,ptsE:pPtsE,ppl:pPpl,person:pPerson,prm:pPrm}[top.v];app.innerHTML=off+P(top);return}
- const T={rating:vRating,rep:vReps,mast:vMast,pts:vPts,set:vSet}[S.tab];
+ if(top){const P={rep:pRep,frep:pFrep,mst:pMst,day:pDay,cat:pCat,ptsE:pPtsE,ppl:pPpl,person:pPerson,prm:pPrm,ord:pOrd}[top.v];app.innerHTML=off+P(top);if(top.v=="ord")scrollTo(0,document.body.scrollHeight);return}
+ const T={rating:vRating,rep:vReps,mast:vMast,pts:vPts,set:vSet,ord:vOrd}[S.tab];
  app.innerHTML=`${off}${hdr(`<span class="t2">${esc(S.me.name)}</span>`,ref)}<main><h1>${TT[S.tab]}</h1>${T()}</main>${tabbar()}`}
 
 /* ---------- формы ---------- */
@@ -265,7 +292,7 @@ const keepP=()=>{R.role=val("f_r")||R.role;R.name=val("f_n");R.login=val("f_l");
 
 /* ---------- действия ---------- */
 const top=()=>S.stack[S.stack.length-1];
-async function reload(){await loadBase();if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
+async function reload(){await loadBase();await loadOrders();if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
 async function newTmp(){return supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"eco-tmp"}})}
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";e.onload=ok;e.onerror=()=>no(new Error("Не удалось загрузить библиотеку Excel. Проверьте интернет"));document.head.appendChild(e)})}
 async function doExport(from,to){
@@ -299,7 +326,15 @@ const A={
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S={...S,v:"login",me:null,stack:[]};render()},
  x(){close()},async yes(){const f=R.fn;close();await f()},
- back(){S.stack.pop();render()},
+ async back(){S.stack.pop();S.draft="";render();if(canOrd()){const a=sig();await loadOrders();if(sig()!=a&&!sh.innerHTML)render()}},
+ om(e,i){S.om=i;render()},
+ async ord(e,i){S.draft="";if(await loadThread(+i))push({v:"ord",id:+i})},
+ async ordref(){if(await loadThread(S.od.id))render()},
+ async ost(e,i){const{error}=await sb.rpc("order_set_status",{p_order:S.od.id,p_status:i});if(error)return toast(err(error));await loadThread(S.od.id);await loadOrders();render()},
+ async msend(){const i=$("#mt"),t=i.value.trim();if(!t)return;i.disabled=true;
+  const{error}=await sb.rpc("order_send",{p_order:S.od.id,p_body:t});if(error){i.disabled=false;return toast(err(error))}
+  S.draft="";if(await loadThread(S.od.id)){await loadOrders();render()}},
+
  async refresh(){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()},
  async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate()},
  kind(e,i){S.c=i;render();if(S.tab=="rating"&&!S.stack.length)loadRate()},
@@ -362,7 +397,9 @@ const A={
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
 document.addEventListener("change",e=>{if(e.target.id=="f_r"){keepP();personForm()}});
-document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login()});
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login();if(e.key=="Enter"&&e.target.id=="mt")A.msend()});
+document.addEventListener("input",e=>{if(e.target.id=="mt")S.draft=e.target.value});
+setInterval(async()=>{if(document.hidden||S.v!="app"||!canOrd()||!navigator.onLine||sh.innerHTML)return;const t=S.stack[S.stack.length-1];if(t&&t.v!="ord")return;const a=sig();if(t){if(!await loadThread(t.id))return;await loadOrders()}else await loadOrders();if(sig()!=a)render()},15000);
 addEventListener("online",render);addEventListener("offline",render);
 document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="app"&&!sh.innerHTML){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()}});
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
