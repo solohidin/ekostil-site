@@ -140,6 +140,7 @@ async function loadRate(){
 async function loadDD(id){
  const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,master_id,point_id,records(id,kind,name,price,pay,created_at)").eq("id",id).single();
  if(error){toast(err(error));return false}
+ data.breaks=[];if(isSuper()||isHr()){const b=await sb.from("day_breaks").select("id,place,started_at,ended_at,auto_ended").eq("day_id",id).order("started_at");data.breaks=b.data||[]}
  data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));
  data.log=[];
  if(isSuper()){const l=await sb.from("day_log").select("at,note").eq("day_id",id).order("at");data.log=l.data||[]}
@@ -223,6 +224,8 @@ function pDay(){
  const d=S.dd;if(!d)return"";const c=S.c,rs=d.records.filter(r=>r.kind==c);
  return hdr(back,ref)+`<main><h1>${fd(d.day)}</h1>`+grp(it("",0,"Мастер","",esc(nm(d.master_id)))+it("",0,"Статус","",tag(d.status))+(isOff(d.status)?"":it("",0,"Точка","",esc(pn(d.point_id)))+it("",0,"Приход","",hm(d.arrived_at)+(d.manual?" (вручную)":""))+it("",0,"Уход","",hm(d.left_at))))+
   (isOff(d.status)||isHr()?"":kseg()+`<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sumK(d.records,c))}</b><span class="t2">${payLine(d.records,c)}</span><span class="t2">записей: ${rs.length}</span></div>`+grp(rs.map(r=>it(isSuper()?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(isSuper()?" ›":""))).join("")||none("Записей нет"))+(isSuper()?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>`:""))+
+  (d.breaks.length?`<h2>Перерывы</h2>`+grp(d.breaks.map(b=>it("",0,esc(b.place||"Перерыв"),hm(b.started_at)+" — "+(b.ended_at?hm(b.ended_at)+(b.auto_ended?" (авто)":""):"идёт"),b.ended_at?Math.max(1,Math.round((new Date(b.ended_at)-new Date(b.started_at))/60000))+" мин":'<span class="or">идёт</span>')).join("")):"")+
+  (d.status=="open"&&(isSuper()||isHr())?`<button class="sb rd" data-a="closeman">Закрыть день вручную</button>`:"")+
   (d.log.length?`<h2>История правок</h2>`+grp(d.log.map(l=>it("",0,esc(l.note),new Date(l.at).toLocaleString("ru-RU",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),"")).join("")):"")+`</main>`}
 function pCat(t){
  const rs=S.catalog.filter(c=>c.kind==t.k);
@@ -304,6 +307,7 @@ const A={
  pd(e,i){S.pday=addD(S.pday,+i);render()},
  rep(e,i){push({v:"rep",id:i})},async frep(e,i){const r=S.reps.find(x=>x.id==i);if(r){S.c=r.kind;await ensureRange(r.master_id,r.date_from,r.date_to);push({v:"frep",id:r.id})}},mst(e,i){push({v:"mst",id:i})},
  async day(e,i){if(await loadDD(+i))push({v:"day",id:+i})},
+ closeman(){const id=S.dd.id;ask("Закрыть день вручную?","Используйте, если терминал не работает. Время ухода будет текущим, открытый перерыв закроется.",async()=>{const{error}=await sb.rpc("close_day",{p_day:id});if(error)return toast(err(error));await reload();toast("День закрыт")},"Закрыть день",1)},
  cat(e,i){push({v:"cat",k:i})},ptsE(){push({v:"ptsE"})},ppl(){push({v:"ppl"})},prm(){push({v:"prm"})},person(e,i){push({v:"person",id:i})},
  /* отчеты */
  fin(e,i){const c=S.c,l=lastTo(i,c),ds=actDays(i,c);if(!ds.length)return toast("В периоде нет дней");
