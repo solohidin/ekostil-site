@@ -68,7 +68,7 @@ const fd=s=>s.split("-").reverse().join(".");
 const hm=t=>t?new Date(t).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:TZ}):"—";
 const ST={open:["Открыт","gr"],closed:["Закрыт","t2"],auto_closed:["Закрыт автоматически","or"],off:["Выходной","or"],off_auto:["Выходной (авто)","or"]};
 const isOff=s=>s=="off"||s=="off_auto";
-let S={v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
+let S={sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const sum=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
@@ -79,6 +79,10 @@ function err(e){const m=(e&&e.message)||String(e||"");
  if(m.includes("qr_invalid"))return"Код устарел или уже использован. Нажмите «Получить код» на терминале ещё раз";
  if(m.includes("day_exists"))return"День на сегодня уже есть";
  if(m.includes("cannot_close"))return"Не удалось закрыть день";
+ if(m.includes("wrong_point"))return"Этот код с другой точки. Сканируйте код на своей точке";
+ if(m.includes("break_open"))return"Перерыв уже идёт. Нажмите «Вернулся»";
+ if(m.includes("no_break"))return"Перерыв не начат";
+ if(m.includes("no_open_day"))return"Сегодня нет открытого дня";
  if(m.includes("Invalid login"))return"Неверный логин или пароль";
  if(/fetch|network/i.test(m))return"Нет соединения";
  return"Ошибка: "+m}
@@ -88,8 +92,8 @@ async function loadDays(){
  const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(kind,price,pay)").eq("master_id",S.me.id).order("day",{ascending:false}).limit(70);
  if(error)return toast(err(error));S.days=data||[]}
 async function loadDay(id){
- const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at)").eq("id",id).single();
- if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));S.day=data}
+ const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at),day_breaks(id,place,started_at,ended_at)").eq("id",id).single();
+ if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));data.breaks=(data.day_breaks||[]).sort((a,b)=>a.started_at.localeCompare(b.started_at));S.day=data}
 function devId(){let d;try{d=localStorage.getItem("eco_dev");if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));localStorage.setItem("eco_dev",d)}}catch(e){d="tmp-"+Math.random().toString(36).slice(2)+Date.now()}return d}
 async function loadRate(){S.rate=null;render();
  const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.sc});
@@ -121,7 +125,7 @@ function render(){
  const off=navigator.onLine?"":`<div class="offb">Нет соединения</div>`,v=S.v;
  if(v=="boot"){app.innerHTML=`<div class="pad t2">Загрузка…</div>`;return}
  if(v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
- if(v=="scan"){app.innerHTML=`${off}<div class="scan"><video id="cam" playsinline muted></video><p style="margin:0 0 4px">Наведите камеру на QR-код на терминале</p><div id="sm"></div><button class="sb" data-a="offday">Выходной</button><button class="sb" data-a="back">Отмена</button></div>`;startCam();return}
+ if(v=="scan"){app.innerHTML=`${off}<div class="scan"><video id="cam" playsinline muted></video><p style="margin:0 0 4px">${{open:"Наведите камеру на QR-код на терминале",close:"Закрытие дня: наведите камеру на QR-код на терминале",bstart:"Перерыв: наведите камеру на QR-код на терминале",bend:"Возвращение: наведите камеру на QR-код на терминале"}[S.sm]}</p><div id="sm"></div>${S.sm=="open"?`<button class="sb" data-a="offday">Выходной</button>`:""}<button class="sb" data-a="${S.sm=="open"?"back":"backday"}">Отмена</button></div>`;startCam();return}
  if(v=="me"){app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><span></span></header><main><h1>Профиль</h1><div class="grp">${it("",0,"Имя","",esc(S.me.name))}${it("",0,"Логин","",esc(S.me.login))}</div><button class="sb rd" data-a="out">Выйти</button></main>`;return}
  if(v=="rate"){const med=["🥇","🥈","🥉"],fr=n=>Number(n).toLocaleString("ru-RU",{maximumFractionDigits:1});
   const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.sc?"on":""}" data-a="sc" data-i="${k}">${l}</button>`).join("")}</div>`;
@@ -129,11 +133,13 @@ function render(){
   app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="rrefresh">↻</button></header><main><h1>Рейтинг</h1>${seg()}${sc}<div class="grp">${rows}</div><p class="t2" style="font-size:13px;margin:0 4px">Считаются закрытые дни: чем больше клиентов и выручка (до планки), тем больше баллов.</p></main>`;return}
  if(v=="day"){const d=S.day;if(!d){S.v="days";return render()}
   const op=d.status=="open",c=S.c,o=isOff(d.status);
+  const brk=(d.breaks||[]).map(b=>it("",0,esc(b.place||"Перерыв"),hm(b.started_at)+" — "+(b.ended_at?hm(b.ended_at):"идёт"),b.ended_at?Math.max(1,Math.round((new Date(b.ended_at)-new Date(b.started_at))/60000))+" мин":'<span class="or">идёт</span>')).join("");
+  const ob=(d.breaks||[]).find(b=>!b.ended_at);
   const head=`<div class="grp">${it("",0,"Статус","",tag(d.status))}${o?"":it("",0,"Точка","",esc(d.points?.name||"—"))+it("",0,"Приход","",hm(d.arrived_at))+it("",0,"Уход","",hm(d.left_at))}</div>`;
   let body="";
   if(o)body=`<p class="t2" style="text-align:center;margin-top:30px">В этот день вы отдыхали</p>`;
   else{const rs=d.records.filter(r=>r.kind==c);
-   body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><div class="pays"><div><span>Нал</span><strong>${fm(rs.filter(r=>r.pay!="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div><div><span>Безнал</span><strong>${fm(rs.filter(r=>r.pay=="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div></div><span class="t2">записей: ${rs.length}</span></div><div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button><button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
+   body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><div class="pays"><div><span>Нал</span><strong>${fm(rs.filter(r=>r.pay!="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div><div><span>Безнал</span><strong>${fm(rs.filter(r=>r.pay=="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div></div><span class="t2">записей: ${rs.length}</span></div>${brk?`<h2>Перерывы</h2><div class="grp">${brk}</div>`:""}<div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>${ob?`<button class="sb" data-a="bend">Вернулся с перерыва</button>`:`<button class="sb" data-a="bstart">Перерыв</button>`}<button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
   app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="refresh">↻</button></header><main><h1>${fd(d.day)}</h1>${head}${body}</main>`;return}
  const hasT=S.days.some(d=>d.day==today());
  app.innerHTML=`${off}<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center"><button class="lk" style="font-size:17px;font-weight:600" data-a="rate">🔥 Рейтинг</button><button class="lk" data-a="me">👤</button></span></header><main><h1>Мои дни</h1>${seg()}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${S.days.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}`}
@@ -149,9 +155,11 @@ async function startCam(){
    if(v.readyState===4&&!busy){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
     const im=cx.getImageData(0,0,cv.width,cv.height),c=jsQR(im.data,im.width,im.height,{inversionAttempts:"dontInvert"});
     if(c&&c.data){busy=true;msg("Проверяю код…");
-     const{data,error}=await sb.rpc("scan_qr",{p_token:c.data});
+     const m=S.sm,tk=c.data;
+     const{data,error}=m=="open"?await sb.rpc("scan_qr",{p_token:tk}):m=="close"?await sb.rpc("close_day_qr",{p_day:S.day.id,p_token:tk}):m=="bstart"?await sb.rpc("break_start",{p_token:tk,p_place:S.place}):await sb.rpc("break_end",{p_token:tk});
      if(error){msg(err(error));setTimeout(()=>{busy=false;msg("")},2500)}
-     else{stopCam();await loadDay(data);await loadDays();S.c="service";S.v="day";render();toast("Приход отмечен");return}}}
+     else if(m=="open"){stopCam();await loadDay(data);await loadDays();S.c="service";S.v="day";render();toast("Приход отмечен");return}
+     else{stopCam();await loadDay(S.day.id);await loadDays();S.v="day";render();toast({close:"День закрыт",bstart:"Перерыв начался",bend:"Вы вернулись"}[m]);return}}}
    requestAnimationFrame(loop)};
   loop()}catch(e){msg("Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера")}}
 
@@ -161,7 +169,10 @@ const A={
   const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S.v="login";S.me=null;render()},
- me(){S.v="me";render()},scan(){S.v="scan";render()},
+ me(){S.v="me";render()},scan(){S.sm="open";S.v="scan";render()},backday(){S.v="day";render()},
+ bstart(){R={fn:()=>{}};sheet(`<h3>Перерыв</h3><label>Куда идёте?<input id="bp" placeholder="Например: обед, банк"></label><button class="pb" data-a="bstart2">Сканировать QR</button><button class="sb" data-a="x">Отмена</button>`)},
+ bstart2(){const v=$("#bp").value.trim();if(!v)return toast("Напишите, куда идёте");S.place=v;close();S.sm="bstart";S.v="scan";render()},
+ bend(){S.sm="bend";S.v="scan";render()},
  back(){S.v="days";render()},x(){close()},
  cat(e,i){S.c=i;if(S.v=="rate")loadRate();else render()},
  rate(){S.v="rate";loadRate()},sc(e,i){S.sc=i;loadRate()},rrefresh(){loadRate()},
@@ -182,8 +193,7 @@ const A={
   if(q.error)return toast(err(q.error));close();await loadDay(S.day.id);render()},
  delrow(){const id=R.id;ask("Удалить запись?","Это действие нельзя отменить.",async()=>{const q=await sb.from("records").delete().eq("id",id);if(q.error)return toast(err(q.error));await loadDay(S.day.id);render()},"Удалить",1)},
  closeday(){if(!navigator.onLine)return toast("Нет соединения. Закрыть день можно, когда связь вернётся");
-  ask("Закрыть день?","После этого записи изменить нельзя. Будет зафиксировано время ухода.",async()=>{
-   const{error}=await sb.rpc("close_day",{p_day:S.day.id});if(error)return toast(err(error));await loadDay(S.day.id);await loadDays();render();toast("День закрыт")},"Закрыть день")},
+  ask("Закрыть день?","Дальше нужно отсканировать QR-код на терминале. После закрытия записи изменить нельзя.",async()=>{S.sm="close";S.v="scan";render()},"Сканировать QR")},
  pw(){R={fn:()=>{}};sheet(`<h3>Сменить пароль</h3><label>Новый пароль<input id="np" type="password"></label><button class="pb" data-a="pw2">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)},
  async pw2(){const p=$("#np").value;if(p.length<6)return toast("Минимум 6 символов");const{error}=await sb.auth.updateUser({password:p});if(error)return toast(err(error));close();toast("Пароль изменён")}
 };
