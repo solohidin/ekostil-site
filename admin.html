@@ -168,7 +168,7 @@ function vRating(){
  const med=["🥇","🥈","🥉"];
  const rows=S.rate===null?none("Загрузка…"):S.rate.map((r,i)=>it("",0,`${med[i]||(i+1)+"."} ${esc(r.r_name)}`,"",`🔥 ${fr(r.r_fire)}`)).join("")||none("Мастеров пока нет");
  const rs=`<div class="seg">${["service","sale"].map(k=>`<button class="${k==S.rk?"on":""}" data-a="rkind" data-i="${k}">${KN[k]}</button>`).join("")}</div>`;
- return rs+sc+grp(rows)+`<p class="t2" style="font-size:13px;margin:0 4px">Огонёк дня = сумма за день ÷ ${esc(S.settings.rating_divisor||5)}. Считаются только закрытые дни.</p>`}
+ return rs+sc+grp(rows)+`<p class="t2" style="font-size:13px;margin:0 4px">Баллы растут с числом клиентов и выручкой до планки (за неделю: ${esc(S.settings.rating_cnt_target||25)} клиентов, ${fm(S.settings.rating_rev_target||12000)} ₽). Считаются только закрытые дни.</p>`}
 function vReps(){
  const c=S.c,seg=`<div class="seg">${[["act","Активные"],["fin","Завершённые"]].map(([k,l])=>`<button class="${k==S.rm?"on":""}" data-a="rm" data-i="${k}">${l}</button>`).join("")}</div>`;
  if(S.rm=="fin"){
@@ -239,7 +239,7 @@ function pPerson(t){
   (p.id==S.me.id?"":`<button class="sb ${p.active?"rd":""}" data-a="toggle" data-i="${p.id}">${p.active?"Отключить":"Включить"}</button>`)+`<p class="t2" style="font-size:13px">Удалять сотрудников нельзя: их дни и отчёты останутся в истории. Отключённый не может войти.</p></main>`}
 function pPrm(){
  const s=S.settings;
- return hdr(back)+`<main><h1>Параметры</h1><div class="grp" style="padding:4px 14px"><label>Делитель рейтинга<input id="p1" type="number" inputmode="decimal" value="${esc(s.rating_divisor||5)}"></label><label>Автовыходной, если нет отметки (время)<input id="p2" type="time" value="${esc(s.auto_off||"20:00")}"></label><label>Автозакрытие открытого дня (время)<input id="p3" type="time" value="${esc(s.auto_close||"23:59")}"></label><label>Сколько завершённых отчётов хранить у мастера (отдельно услуги и продажи)<input id="p4" type="number" inputmode="numeric" min="1" value="${esc(s.keep_reports||10)}"></label></div><button class="pb" data-a="prm2">Сохранить</button><p class="t2" style="font-size:13px">Часовой пояс: Красноярск. Новый делитель влияет на весь рейтинг сразу.</p></main>`}
+ return hdr(back)+`<main><h1>Параметры</h1><div class="grp" style="padding:4px 14px"><label>Планка рейтинга: выручка за неделю<input id="p1" type="number" inputmode="decimal" value="${esc(s.rating_rev_target||12000)}"></label><label>Планка рейтинга: клиентов за неделю<input id="p5" type="number" inputmode="numeric" value="${esc(s.rating_cnt_target||25)}"></label><label>Автовыходной, если нет отметки (время)<input id="p2" type="time" value="${esc(s.auto_off||"20:00")}"></label><label>Автозакрытие открытого дня (время)<input id="p3" type="time" value="${esc(s.auto_close||"23:59")}"></label><label>Сколько завершённых отчётов хранить у мастера (отдельно услуги и продажи)<input id="p4" type="number" inputmode="numeric" min="1" value="${esc(s.keep_reports||10)}"></label></div><button class="pb" data-a="prm2">Сохранить</button><p class="t2" style="font-size:13px">Часовой пояс: Красноярск. Новый делитель влияет на весь рейтинг сразу.</p></main>`}
 
 function render(){
  const off=navigator.onLine?"":`<div class="offb">Нет соединения</div>`;
@@ -352,8 +352,8 @@ const A={
  async setcat2(){const{error}=await sb.from("profiles").update({cat:val("sc")}).eq("id",R.id);if(error)return toast(err(error));close();await reload()},
  async toggle(e,i){const p=S.people.find(x=>x.id==i);const{error}=await sb.from("profiles").update({active:!p.active}).eq("id",i);if(error)return toast(err(error));await reload()},
  /* параметры */
- async prm2(){const d=+val("p1"),a=val("p2"),c=val("p3"),kp=Math.floor(+val("p4"));if(!(kp>=1))return toast("Количество отчётов: минимум 1");if(!(d>0))return toast("Делитель должен быть больше нуля");if(!a||!c)return toast("Укажите время");
-  const{error}=await sb.from("settings").upsert([{key:"rating_divisor",value:String(d)},{key:"auto_off",value:a},{key:"auto_close",value:c},{key:"keep_reports",value:String(kp)}]);
+ async prm2(){const d=+val("p1"),a=val("p2"),c=val("p3"),kp=Math.floor(+val("p4")),cn=Math.floor(+val("p5"));if(!(kp>=1))return toast("Количество отчётов: минимум 1");if(!(d>0)||!(cn>0))return toast("Планки должны быть больше нуля");if(!a||!c)return toast("Укажите время");
+  const{error}=await sb.from("settings").upsert([{key:"rating_rev_target",value:String(d)},{key:"rating_cnt_target",value:String(cn)},{key:"auto_off",value:a},{key:"auto_close",value:c},{key:"keep_reports",value:String(kp)}]);
   if(error)return toast(err(error));await reload();toast("Сохранено")}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
