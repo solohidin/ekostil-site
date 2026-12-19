@@ -72,10 +72,10 @@ const hm=t=>t?new Date(t).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-d
 const val=id=>{const e=$("#"+id);return e?e.value:""};
 const ST={open:["Открыт","gr"],closed:["Закрыт","t2"],auto_closed:["Закрыт авто","or"],off:["Выходной","or"],off_auto:["Выходной (авто)","or"]};
 const isOff=s=>s=="off"||s=="off_auto";
-const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки"};
+const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки",hr:"Админ по персоналу"};
 const CATN={service:"услуги",sale:"продажи",both:"услуги и продажи"};
 const KN={service:"Услуги",sale:"Продажи"};
-let S={v:"boot",tab:"rating",c:"service",scope:"today",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null},R=null;
+let S={v:"boot",tab:"rating",c:"service",scope:"today",rk:"service",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null},R=null;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${esc(i)}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
@@ -83,7 +83,8 @@ const grp=h=>`<div class="grp">${h}</div>`;
 const none=t=>`<div class="it t2" style="cursor:default">${t}</div>`;
 const isSuper=()=>S.me.role=="super";
 const canFin=()=>S.me.role=="super"||S.me.role=="admin";
-const kinds=()=>isSuper()||S.me.cat=="both"?["service","sale"]:[S.me.cat];
+const isHr=()=>S.me.role=="hr";
+const kinds=()=>isSuper()||isHr()||S.me.cat=="both"?["service","sale"]:[S.me.cat];
 const sumP=(rs,k,p)=>(rs||[]).filter(r=>r.kind==k&&(p=="card"?r.pay=="card":r.pay!="card")).reduce((a,r)=>a+Number(r.price),0);
 const payLine=(rs,k)=>`</span><div class="pays"><div><span>Нал</span><strong>${fm(sumP(rs,k,"cash"))}</strong></div><div><span>Безнал</span><strong>${fm(sumP(rs,k,"card"))}</strong></div></div><span class="t2">`;
 const sumK=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
@@ -133,7 +134,7 @@ async function ensureRange(mid,from,to){
   S.days.sort((a,b)=>b.day.localeCompare(a.day)||a.id-b.id)}catch(e){toast(err(e))}}
 async function loadRate(){
  S.rate=null;render();
- const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.scope});
+ const{data,error}=await sb.rpc("rating_scores",{p_kind:S.rk,p_scope:S.scope});
  if(error){toast(err(error));S.rate=[]}else S.rate=data||[];
  render()}
 async function loadDD(id){
@@ -165,8 +166,9 @@ const push=o=>{S.stack.push(o);render();scrollTo(0,0)};
 function vRating(){
  const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.scope?"on":""}" data-a="scope" data-i="${k}">${l}</button>`).join("")}</div>`;
  const med=["🥇","🥈","🥉"];
- const rows=S.rate===null?none("Загрузка…"):S.rate.map((r,i)=>it("",0,`${med[i]||(i+1)+"."} ${esc(r.r_name)}`,`записей: ${r.r_cnt}`,`🔥 ${fr(r.r_fire)}`)).join("")||none("Мастеров пока нет");
- return kseg()+sc+grp(rows)+`<p class="t2" style="font-size:13px;margin:0 4px">Огонёк дня = сумма ÷ ${esc(S.settings.rating_divisor||5)} × количество. Считаются только закрытые дни.</p>`}
+ const rows=S.rate===null?none("Загрузка…"):S.rate.map((r,i)=>it("",0,`${med[i]||(i+1)+"."} ${esc(r.r_name)}`,"",`🔥 ${fr(r.r_fire)}`)).join("")||none("Мастеров пока нет");
+ const rs=`<div class="seg">${["service","sale"].map(k=>`<button class="${k==S.rk?"on":""}" data-a="rkind" data-i="${k}">${KN[k]}</button>`).join("")}</div>`;
+ return rs+sc+grp(rows)+`<p class="t2" style="font-size:13px;margin:0 4px">Огонёк дня = сумма за день ÷ ${esc(S.settings.rating_divisor||5)}. Считаются только закрытые дни.</p>`}
 function vReps(){
  const c=S.c,seg=`<div class="seg">${[["act","Активные"],["fin","Завершённые"]].map(([k,l])=>`<button class="${k==S.rm?"on":""}" data-a="rm" data-i="${k}">${l}</button>`).join("")}</div>`;
  if(S.rm=="fin"){
@@ -183,21 +185,23 @@ function vPts(){
  const c=S.c,t=today(),dd=S.days.filter(d=>d.day==S.pday),min=addD(t,-70);
  const wd=new Date(S.pday+"T00:00:00").toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
  const nav=`<div class="nav"><button data-a="pd" data-i="-1" ${S.pday<=min?"disabled":""}>‹</button><b>${wd}${S.pday==t?" · сегодня":""}</b><button data-a="pd" data-i="1" ${S.pday>=t?"disabled":""}>›</button></div>`;
- let h=kseg()+nav;
+ let h=(isHr()?"":kseg())+nav;
+ if(!isHr()){const ar=dd.filter(d=>!isOff(d.status)).flatMap(d=>d.records);h+=grp(it("",0,"Все точки",`нал ${fm(sumP(ar,c,"cash"))} · безнал ${fm(sumP(ar,c,"card"))}`,"<b>"+fm(sumK(ar,c))+"</b>"))}
  S.points.filter(p=>p.active).forEach(p=>{
   const rows=dd.filter(d=>d.point_id==p.id&&!isOff(d.status)),on=p.last_seen&&Date.now()-new Date(p.last_seen)<150000;
-  h+=`<h2>${esc(p.name)} ${on?'<span class="gr">· терминал на связи</span>':""}</h2>`+grp(rows.map(d=>it("day",d.id,esc(nm(d.master_id)),`${hm(d.arrived_at)} – ${d.status=="open"?"работает":hm(d.left_at)}`,fm(sumK(d.records,c))+" ›")).join("")||none("Никого"))});
+  const pr=rows.flatMap(d=>d.records),tot=isHr()?"":it("",0,"Итого по точке",`нал ${fm(sumP(pr,c,"cash"))} · безнал ${fm(sumP(pr,c,"card"))}`,"<b>"+fm(sumK(pr,c))+"</b>");
+  h+=`<h2>${esc(p.name)} ${on?'<span class="gr">· терминал на связи</span>':""}</h2>`+grp(tot+(rows.map(d=>it("day",d.id,esc(nm(d.master_id)),`${hm(d.arrived_at)} – ${d.status=="open"?"работает":hm(d.left_at)}`,(isHr()?"":fm(sumK(d.records,c)))+" ›")).join("")||none("Никого")))});
  const offs=dd.filter(d=>isOff(d.status));
  if(offs.length)h+=`<h2>Выходной</h2>`+grp(offs.map(d=>it("",0,esc(nm(d.master_id)),"",tag(d.status))).join(""));
  return h}
 function vSet(){
  let h="";
  if(isSuper())h+=`<h2>Справочники</h2>`+grp(it("cat","service","Каталог услуг","","›")+it("cat","sale","Каталог продаж","","›"))+`<h2>Структура</h2>`+grp(it("ptsE",0,"Точки","","›")+it("ppl",0,"Сотрудники и терминалы","","›")+it("prm",0,"Параметры","","›"))+`<p class="t2" style="font-size:13px;margin:0 4px 16px">Хранятся последние ${esc(S.settings.keep_reports||10)} завершённых отчётов каждого мастера (услуги и продажи отдельно). Когда завершается следующий, самый старый удаляется целиком вместе с записями. Дни вне завершённых отчётов не удаляются.</p>`;
- h+=`<h2>Данные</h2>`+grp(it("xl",0,"Выгрузка в Excel","","›"));
+ if(!isHr())h+=`<h2>Данные</h2>`+grp(it("xl",0,"Выгрузка в Excel","","›"));
  h+=`<h2>Профиль</h2>`+grp(it("",0,"Имя","",esc(S.me.name))+it("",0,"Роль","",ROLE[S.me.role]+(S.me.cat?" · "+CATN[S.me.cat]:"")))+`<button class="sb rd" data-a="out">Выйти</button>`;
  return h}
 const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки"};
-function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["set","⚙️"]].map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}</button>`).join("")}</div></nav>`}
+function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}</button>`).join("")}</div></nav>`}
 
 /* ---------- вложенные страницы ---------- */
 function pRep(t){
@@ -212,13 +216,13 @@ function pFrep(t){
  return hdr(back,ref)+`<main><h1>${esc(nm(r.master_id))}</h1><div class="big"><span class="t2">${KN[c]} · ${fd(r.date_from)} – ${fd(r.date_to)}${r.fixed?' · <span class="or">исправлен</span>':""}</span><b>${ds.length?fm(sum):"—"}</b>${ds.length?`<span class="t2">${payLine(ds.flatMap(d=>d.records),c)}</span>`:""}<span class="t2">записей: ${n} · дней: ${ds.length}</span></div>`+(ds.length?"":`<p class="t2">Подробности удалены: отчёт вышел за лимит хранения.</p>`)+grp(ds.map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day),esc(pn(d.point_id)),fm(sumK(d.records,c))+" ›")).join(""))+`</main>`}
 function pMst(t){
  const m=S.people.find(p=>p.id==t.id),c=S.c;
- return hdr(back,ref)+`<main><h1>${esc(m.name)}</h1>${kseg()}`+grp(it("",0,"Логин","",esc(m.login)))+
-  (isSuper()?`<button class="sb" data-a="mday" data-i="${m.id}">Открыть день вручную</button><button class="sb" data-a="unbind" data-i="${m.id}">Отвязать телефон</button>`:"")+
-  `<h2>Дни</h2>`+grp(mDays(m.id).map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),esc(pn(d.point_id)),(d.status=="open"?tag("open")+" ":"")+fm(sumK(d.records,c))+" ›")).join("")||none("Дней пока нет"))+`</main>`}
+ return hdr(back,ref)+`<main><h1>${esc(m.name)}</h1>${isHr()?"":kseg()}`+grp(it("",0,"Логин","",esc(m.login)))+
+  ((isSuper()||isHr())?`<button class="sb" data-a="mday" data-i="${m.id}">Открыть день вручную</button>`:"")+(isSuper()?`<button class="sb" data-a="unbind" data-i="${m.id}">Отвязать телефон</button>`:"")+
+  `<h2>Дни</h2>`+grp(mDays(m.id).map(d=>isOff(d.status)?it("",0,fd(d.day),"",tag(d.status)):it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),esc(pn(d.point_id)),(d.status=="open"?tag("open")+" ":"")+(isHr()?"":fm(sumK(d.records,c)))+" ›")).join("")||none("Дней пока нет"))+`</main>`}
 function pDay(){
  const d=S.dd;if(!d)return"";const c=S.c,rs=d.records.filter(r=>r.kind==c);
  return hdr(back,ref)+`<main><h1>${fd(d.day)}</h1>`+grp(it("",0,"Мастер","",esc(nm(d.master_id)))+it("",0,"Статус","",tag(d.status))+(isOff(d.status)?"":it("",0,"Точка","",esc(pn(d.point_id)))+it("",0,"Приход","",hm(d.arrived_at)+(d.manual?" (вручную)":""))+it("",0,"Уход","",hm(d.left_at))))+
-  (isOff(d.status)?"":kseg()+`<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sumK(d.records,c))}</b><span class="t2">${payLine(d.records,c)}</span><span class="t2">записей: ${rs.length}</span></div>`+grp(rs.map(r=>it(isSuper()?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(isSuper()?" ›":""))).join("")||none("Записей нет"))+(isSuper()?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>`:""))+
+  (isOff(d.status)||isHr()?"":kseg()+`<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sumK(d.records,c))}</b><span class="t2">${payLine(d.records,c)}</span><span class="t2">записей: ${rs.length}</span></div>`+grp(rs.map(r=>it(isSuper()?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(isSuper()?" ›":""))).join("")||none("Записей нет"))+(isSuper()?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>`:""))+
   (d.log.length?`<h2>История правок</h2>`+grp(d.log.map(l=>it("",0,esc(l.note),new Date(l.at).toLocaleString("ru-RU",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),"")).join("")):"")+`</main>`}
 function pCat(t){
  const rs=S.catalog.filter(c=>c.kind==t.k);
@@ -226,7 +230,7 @@ function pCat(t){
 function pPtsE(){
  return hdr(back)+`<main><h1>Точки</h1>`+grp(S.points.map(p=>it("pedit",p.id,esc(p.name)+(p.active?"":' <span class="t2">· отключена</span>'),"","›")).join("")||none("Точек нет"))+`<button class="pb" data-a="padd">Добавить точку</button><p class="t2" style="font-size:13px">Чтобы точка заработала, создайте для неё терминал: Сотрудники и терминалы → Добавить → роль «Терминал точки».</p></main>`}
 function pPpl(){
- const order=["super","owner","admin","master","point"];
+ const order=["super","owner","admin","hr","master","point"];
  return hdr(back)+`<main><h1>Сотрудники</h1><button class="pb" style="margin:0 0 16px" data-a="padd2">Добавить</button>`+order.map(r=>{const ps=S.people.filter(p=>p.role==r);return ps.length?`<h2>${ROLE[r]}</h2>`+grp(ps.map(p=>it("person",p.id,esc(p.name)+(p.active?"":' <span class="t2">· отключён</span>'),esc(p.login)+(p.cat?" · "+CATN[p.cat]:"")+(p.point_id?" · "+esc(pn(p.point_id)):""),"›")).join("")):""}).join("")+`</main>`}
 function pPerson(t){
  const p=S.people.find(x=>x.id==t.id);
@@ -253,7 +257,7 @@ function recForm(){
  sheet(`<h3>${R.id?"Запись":"Новая запись"} · ${R.kind=="service"?"услуга":"продажа"}</h3><label>Название<input id="rn" list="dl" value="${esc(R.n)}" placeholder="Название"><datalist id="dl">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label><label>Цена<input id="rp" type="number" inputmode="decimal" value="${esc(R.p)}" placeholder="0"></label><div class="seg pay"><button data-a="setpay" data-i="cash" class="${R.pay=='cash'?'on':''}">Нал</button><button data-a="setpay" data-i="card" class="${R.pay=='card'?'on':''}">Безнал</button></div><button class="pb" data-a="saverow">Сохранить</button>${R.id?`<button class="sb rd" data-a="delrow">Удалить запись</button>`:""}<button class="sb" data-a="x">Отмена</button>`)}
 function personForm(){
  const r=R.role,needCat=r=="admin"||r=="owner";
- sheet(`<h3>Новый сотрудник</h3><label>Роль<select id="f_r">${opts([["master","Мастер"],["admin","Администратор"],["owner","Владелец"],["point","Терминал точки"]],r)}</select></label><label>${r=="point"?"Название терминала":"Имя"}<input id="f_n" value="${esc(R.name)}"></label><label>Логин (латиницей)<input id="f_l" autocapitalize="none" value="${esc(R.login)}"></label><label>Пароль (минимум 6 символов)<input id="f_p" value="${esc(R.pass)}"></label>${needCat?`<label>Что видит<select id="f_c">${opts([["service","Услуги"],["sale","Продажи"],["both","Услуги и продажи"]],R.cat)}</select></label>`:""}${r=="point"?`<label>Точка<select id="f_t">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]),R.pid)}</select></label>`:""}<button class="pb" data-a="saveppl">Создать</button><button class="sb" data-a="x">Отмена</button>`)}
+ sheet(`<h3>Новый сотрудник</h3><label>Роль<select id="f_r">${opts([["master","Мастер"],["admin","Администратор"],["owner","Владелец"],["hr","Админ по персоналу"],["point","Терминал точки"]],r)}</select></label><label>${r=="point"?"Название терминала":"Имя"}<input id="f_n" value="${esc(R.name)}"></label><label>Логин (латиницей)<input id="f_l" autocapitalize="none" value="${esc(R.login)}"></label><label>Пароль (минимум 6 символов)<input id="f_p" value="${esc(R.pass)}"></label>${needCat?`<label>Что видит<select id="f_c">${opts([["service","Услуги"],["sale","Продажи"],["both","Услуги и продажи"]],R.cat)}</select></label>`:""}${r=="point"?`<label>Точка<select id="f_t">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]),R.pid)}</select></label>`:""}<button class="pb" data-a="saveppl">Создать</button><button class="sb" data-a="x">Отмена</button>`)}
 const keepP=()=>{R.role=val("f_r")||R.role;R.name=val("f_n");R.login=val("f_l");R.pass=val("f_p");if($("#f_c"))R.cat=val("f_c");if($("#f_t"))R.pid=val("f_t")};
 
 /* ---------- действия ---------- */
@@ -296,7 +300,7 @@ const A={
  async refresh(){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()},
  async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate()},
  kind(e,i){S.c=i;render();if(S.tab=="rating"&&!S.stack.length)loadRate()},
- scope(e,i){S.scope=i;loadRate()},rm(e,i){S.rm=i;render()},
+ scope(e,i){S.scope=i;loadRate()},rkind(e,i){S.rk=i;loadRate()},rm(e,i){S.rm=i;render()},
  pd(e,i){S.pday=addD(S.pday,+i);render()},
  rep(e,i){push({v:"rep",id:i})},async frep(e,i){const r=S.reps.find(x=>x.id==i);if(r){S.c=r.kind;await ensureRange(r.master_id,r.date_from,r.date_to);push({v:"frep",id:r.id})}},mst(e,i){push({v:"mst",id:i})},
  async day(e,i){if(await loadDD(+i))push({v:"day",id:+i})},
