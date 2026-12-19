@@ -100,17 +100,16 @@ async function loadDay(id){
  const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at),day_breaks(id,place,started_at,ended_at)").eq("id",id).single();
  if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));data.breaks=(data.day_breaks||[]).sort((a,b)=>a.started_at.localeCompare(b.started_at));S.day=data}
 async function loadOrders(){
- const a=await sb.from("orders").select("id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(60);
+ const [a,u]=await Promise.all([sb.from("orders").select("id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(60),sb.from("order_messages").select("order_id").is("read_at",null).eq("side","staff")]);
  if(a.error)return;
- const u=await sb.from("order_messages").select("order_id").is("read_at",null).eq("side","staff");
  const m={};(u.data||[]).forEach(x=>m[x.order_id]=(m[x.order_id]||0)+1);
  S.ords=(a.data||[]).map(o=>({...o,un:m[o.id]||0}));S.unr=S.ords.reduce((n,o)=>n+o.un,0)}
 async function loadThread(id){
- await sb.rpc("order_open",{p_order:id});
- const o=await sb.from("orders").select("id,title,status").eq("id",id).single();
- const m=await sb.from("order_messages").select("id,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id");
+ const [o,m]=await Promise.all([sb.from("orders").select("id,title,status").eq("id",id).single(),sb.from("order_messages").select("id,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id")]);
  if(o.error||m.error){toast(err(o.error||m.error));return false}
- S.ord=o.data;S.msgs=m.data||[];return true}
+ S.ord=o.data;S.msgs=m.data||[];
+ if(S.msgs.some(x=>x.side=="staff"&&!x.read_at)){const now=new Date().toISOString();S.msgs.forEach(x=>{if(x.side=="staff"&&!x.read_at)x.read_at=now});S.ords.forEach(x=>{if(x.id==id)x.un=0});S.unr=S.ords.reduce((n,x)=>n+x.un,0);sb.rpc("order_open",{p_order:id})}
+ return true}
 const sig=()=>S.v=="order"?JSON.stringify(S.msgs.map(m=>[m.id,m.read_at]))+(S.ord&&S.ord.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]));
 function devId(){let d;try{d=localStorage.getItem("eco_dev");if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));localStorage.setItem("eco_dev",d)}}catch(e){d="tmp-"+Math.random().toString(36).slice(2)+Date.now()}return d}
 async function loadRate(){S.rate=null;render();
