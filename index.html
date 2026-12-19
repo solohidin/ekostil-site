@@ -48,6 +48,8 @@ input{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radiu
 .scan .sb,.scan .pb{max-width:380px}
 .scan .sb{background:rgba(255,255,255,.14);color:#fff}
 #sm{min-height:44px;color:#ffd60a}
+.bb{max-width:82%;padding:9px 12px;border-radius:16px;margin:0 0 8px;word-wrap:break-word;white-space:pre-wrap}.bb small{display:block;font-size:11px;opacity:.7;margin-top:3px;white-space:normal}.bb.me{margin-left:auto;background:var(--ac);color:#fff}.bb.ot{background:var(--card)}
+.cmp{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--ln);display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto}.cmp input{margin:0;flex:1}.cmp button{background:var(--ac);color:#fff;border-radius:12px;padding:0 18px;font-size:20px}
 .offb{position:fixed;left:0;right:0;top:0;background:var(--rd);color:#fff;text-align:center;font-size:14px;padding:4px;z-index:25}
 #tt{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:14px;font-size:14px;z-index:30;display:none;max-width:90%;text-align:center}
 </style></head>
@@ -68,7 +70,10 @@ const fd=s=>s.split("-").reverse().join(".");
 const hm=t=>t?new Date(t).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:TZ}):"—";
 const ST={open:["Открыт","gr"],closed:["Закрыт","t2"],auto_closed:["Закрыт автоматически","or"],off:["Выходной","or"],off_auto:["Выходной (авто)","or"]};
 const isOff=s=>s=="off"||s=="off_auto";
-let S={sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
+const OS={new:["Новый","or"],in_progress:["В работе","gr"],done:["Выполнен","t2"]};
+const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
+const bub=m=>`<div class="bb ${m.side=="master"?"me":"ot"}"><div>${esc(m.body)}</div><small>${m.side=="master"?"Вы":"Админ"} · отправлено ${stamp(m.created_at)} · ${m.read_at?"прочитано "+stamp(m.read_at):"не прочитано"}</small></div>`;
+let S={ords:[],unr:0,ord:null,msgs:[],draft:"",sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const sum=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
@@ -94,6 +99,19 @@ async function loadDays(){
 async function loadDay(id){
  const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at),day_breaks(id,place,started_at,ended_at)").eq("id",id).single();
  if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));data.breaks=(data.day_breaks||[]).sort((a,b)=>a.started_at.localeCompare(b.started_at));S.day=data}
+async function loadOrders(){
+ const a=await sb.from("orders").select("id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(60);
+ if(a.error)return;
+ const u=await sb.from("order_messages").select("order_id").is("read_at",null).eq("side","staff");
+ const m={};(u.data||[]).forEach(x=>m[x.order_id]=(m[x.order_id]||0)+1);
+ S.ords=(a.data||[]).map(o=>({...o,un:m[o.id]||0}));S.unr=S.ords.reduce((n,o)=>n+o.un,0)}
+async function loadThread(id){
+ await sb.rpc("order_open",{p_order:id});
+ const o=await sb.from("orders").select("id,title,status").eq("id",id).single();
+ const m=await sb.from("order_messages").select("id,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id");
+ if(o.error||m.error){toast(err(o.error||m.error));return false}
+ S.ord=o.data;S.msgs=m.data||[];return true}
+const sig=()=>S.v=="order"?JSON.stringify(S.msgs.map(m=>[m.id,m.read_at]))+(S.ord&&S.ord.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]));
 function devId(){let d;try{d=localStorage.getItem("eco_dev");if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));localStorage.setItem("eco_dev",d)}}catch(e){d="tmp-"+Math.random().toString(36).slice(2)+Date.now()}return d}
 async function loadRate(){S.rate=null;render();
  const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.sc});
@@ -108,7 +126,7 @@ async function afterLogin(user){
  if(dv.data=="other"){await sb.auth.signOut();S.v="login";render();return toast("Этот профиль привязан к другому телефону. Обратитесь к руководителю")}
  S.me=p;
  const c=await sb.from("catalog").select("kind,name").eq("hidden",false).order("sort").order("name");S.cat=c.data||[];
- await loadDays();S.v="days";render()}
+ await loadDays();await loadOrders();S.v="days";render()}
 
 /* ---------- экраны ---------- */
 function sheet(h){sh.innerHTML=`<div class="bk" data-a="x"></div><div class="sheet">${h}</div>`}
@@ -127,6 +145,8 @@ function render(){
  if(v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
  if(v=="scan"){app.innerHTML=`${off}<div class="scan"><video id="cam" playsinline muted></video><p style="margin:0 0 4px">${{open:"Наведите камеру на QR-код на терминале",close:"Закрытие дня: наведите камеру на QR-код на терминале",bstart:"Перерыв: наведите камеру на QR-код на терминале",bend:"Возвращение: наведите камеру на QR-код на терминале"}[S.sm]}</p><div id="sm"></div>${S.sm=="open"?`<button class="sb" data-a="offday">Выходной</button>`:""}<button class="sb" data-a="${S.sm=="open"?"back":"backday"}">Отмена</button></div>`;startCam();return}
  if(v=="me"){app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><span></span></header><main><h1>Профиль</h1><div class="grp">${it("",0,"Имя","",esc(S.me.name))}${it("",0,"Логин","",esc(S.me.login))}</div><button class="sb rd" data-a="out">Выйти</button></main>`;return}
+if(v=="orders"){app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="ordsref">↻</button></header><main><h1>Заказы</h1><div class="grp">${S.ords.map(o=>it("ord",o.id,esc(o.title),stamp(o.updated_at),`<span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span>${o.un?` <b class="rd">${o.un}</b>`:""} ›`)).join("")||`<div class="it t2" style="cursor:default">Заказов пока нет</div>`}</div><button class="pb" data-a="ordnew">Новый заказ</button></main>`;return}
+ if(v=="order"){const o=S.ord;app.innerHTML=`${off}<header><button class="lk" data-a="ords">‹ Назад</button><button class="lk" data-a="ordref">↻</button></header><main style="padding-bottom:70px"><h1 style="font-size:26px">${esc(o.title)}</h1><p style="margin:0 0 12px"><span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span></p>${S.msgs.map(bub).join("")}</main><div class="cmp"><input id="mt" placeholder="Сообщение" value="${esc(S.draft)}"><button data-a="msend">➤</button></div>`;scrollTo(0,document.body.scrollHeight);return}
  if(v=="rate"){const med=["🥇","🥈","🥉"],fr=n=>Number(n).toLocaleString("ru-RU",{maximumFractionDigits:1});
   const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.sc?"on":""}" data-a="sc" data-i="${k}">${l}</button>`).join("")}</div>`;
   const rows=S.rate===null?`<div class="it t2" style="cursor:default">Загрузка…</div>`:S.rate.map((r,i)=>`<div class="it" style="cursor:default${r.r_master==S.me.id?";background:rgba(0,122,255,.12)":""}"><div>${med[i]||(i+1)+"."} ${esc(r.r_name)}${r.r_master==S.me.id?" (вы)":""}</div><span>🔥 ${fr(r.r_fire)}</span></div>`).join("")||`<div class="it t2" style="cursor:default">Пока пусто</div>`;
@@ -142,7 +162,7 @@ function render(){
    body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><div class="pays"><div><span>Нал</span><strong>${fm(rs.filter(r=>r.pay!="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div><div><span>Безнал</span><strong>${fm(rs.filter(r=>r.pay=="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div></div><span class="t2">записей: ${rs.length}</span></div>${brk?`<h2>Перерывы</h2><div class="grp">${brk}</div>`:""}<div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>${ob?`<button class="sb" data-a="bend">Вернулся с перерыва</button>`:`<button class="sb" data-a="bstart">Перерыв</button>`}<button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
   app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="refresh">↻</button></header><main><h1>${fd(d.day)}</h1>${head}${body}</main>`;return}
  const hasT=S.days.some(d=>d.day==today());
- app.innerHTML=`${off}<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center"><button class="lk" style="font-size:17px;font-weight:600" data-a="rate">🔥 Рейтинг</button><button class="lk" data-a="me">👤</button></span></header><main><h1>Мои дни</h1>${seg()}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${S.days.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}`}
+ app.innerHTML=`${off}<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center"><button class="lk" style="font-size:17px" data-a="orders">📦${S.unr?` <b class="rd">${S.unr}</b>`:""}</button><button class="lk" style="font-size:17px;font-weight:600" data-a="rate">🔥 Рейтинг</button><button class="lk" data-a="me">👤</button></span></header><main><h1>Мои дни</h1>${seg()}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${S.days.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}`}
 
 /* ---------- камера ---------- */
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -169,7 +189,18 @@ const A={
   const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S.v="login";S.me=null;render()},
- me(){S.v="me";render()},scan(){S.sm="open";S.v="scan";render()},backday(){S.v="day";render()},
+ me(){S.v="me";render()}, async orders(){await loadOrders();S.v="orders";render()},
+ async ordsref(){await loadOrders();render()},
+ async ords(){S.ord=null;S.draft="";await loadOrders();S.v="orders";render()},
+ async ord(e,i){S.draft="";if(await loadThread(+i)){S.v="order";render()}},
+ async ordref(){const id=S.ord.id;if(await loadThread(id))render()},
+ ordnew(){R={fn:()=>{}};sheet(`<h3>Новый заказ</h3><label>Что нужно?<input id="ot" maxlength="120" placeholder="Например: шампунь, бумага"></label><label>Подробности (необязательно)<input id="ob" placeholder="Сколько, какой"></label><button class="pb" data-a="ordnew2">Отправить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async ordnew2(){const t=$("#ot").value.trim(),b=$("#ob").value.trim();if(!t)return toast("Напишите, что нужно");
+  const{data,error}=await sb.rpc("order_create",{p_title:t,p_body:b});if(error)return toast(err(error));close();S.draft="";if(await loadThread(data)){S.v="order";render()}toast("Заказ отправлен")},
+ async msend(){const i=$("#mt"),t=i.value.trim();if(!t)return;i.disabled=true;
+  const{error}=await sb.rpc("order_send",{p_order:S.ord.id,p_body:t});if(error){i.disabled=false;return toast(err(error))}
+  S.draft="";if(await loadThread(S.ord.id))render()},
+ scan(){S.sm="open";S.v="scan";render()},backday(){S.v="day";render()},
  bstart(){R={fn:()=>{}};sheet(`<h3>Перерыв</h3><label>Куда идёте?<input id="bp" placeholder="Например: обед, банк"></label><button class="pb" data-a="bstart2">Сканировать QR</button><button class="sb" data-a="x">Отмена</button>`)},
  bstart2(){const v=$("#bp").value.trim();if(!v)return toast("Напишите, куда идёте");S.place=v;close();S.sm="bstart";S.v="scan";render()},
  bend(){S.sm="bend";S.v="scan";render()},
@@ -198,9 +229,11 @@ const A={
  async pw2(){const p=$("#np").value;if(p.length<6)return toast("Минимум 6 символов");const{error}=await sb.auth.updateUser({password:p});if(error)return toast(err(error));close();toast("Пароль изменён")}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
-document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login()});
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login();if(e.key=="Enter"&&S.v=="order"&&e.target.id=="mt")A.msend()});
+document.addEventListener("input",e=>{if(e.target.id=="mt")S.draft=e.target.value});
+setInterval(async()=>{if(document.hidden||!S.me||!navigator.onLine||sh.innerHTML)return;const v=S.v;if(v!="order"&&v!="orders"&&v!="days")return;const a=sig();if(v=="order"){if(!await loadThread(S.ord.id))return}else await loadOrders();if(sig()!=a)render()},15000);
 addEventListener("online",render);addEventListener("offline",render);
-document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="days"&&S.me){await loadDays();render()}});
+document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="days"&&S.me){await loadDays();await loadOrders();render()}});
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
 })();
 </script></body></html>
