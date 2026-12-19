@@ -203,7 +203,7 @@ function vOrd(){
  return seg+grp(rows||none("Заказов нет"))}
 function pOrd(){
  const o=S.od;if(!o)return"";
- const st=`<div class="seg">${["new","in_progress","done"].map(k=>`<button class="${k==o.status?"on":""}" data-a="ost" data-i="${k}">${OS[k][0]}</button>`).join("")}</div>`;
+ const st=`<div class="seg pay">${["new","in_progress","done"].map(k=>`<button class="${k==o.status?"on":""}" data-a="ost" data-i="${k}">${k=="done"?"✓ ":""}${OS[k][0]}</button>`).join("")}</div>`;
  return hdr(back,`<button class="lk" data-a="ordref">↻</button>`)+`<main style="padding-bottom:70px"><h1 style="font-size:26px">${esc(o.title)}</h1><p class="t2" style="margin:0 0 12px">${esc(nm(o.master_id))}${o.point_id?" · "+esc(pn(o.point_id)):""}</p>${st}${S.omsgs.map(bub).join("")}</main><div class="cmp"><input id="mt" placeholder="Сообщение" value="${esc(S.draft)}"><button data-a="msend">➤</button></div>`}
 function vSet(){
  let h="";
@@ -217,17 +217,16 @@ const canOrd=()=>isSuper()||isHr();
 const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
 const bub=m=>`<div class="bb ${m.side=="staff"?"me":"ot"}"><div>${esc(m.body)}</div><small>${m.side=="staff"?(m.sender==S.me.id?"Вы":esc(nm(m.sender))):esc(nm(m.sender))} · отправлено ${stamp(m.created_at)} · ${m.read_at?"прочитано "+stamp(m.read_at):"не прочитано"}</small></div>`;
 async function loadOrders(){if(!canOrd())return;
- const a=await sb.from("orders").select("id,master_id,point_id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(150);
+ const [a,u]=await Promise.all([sb.from("orders").select("id,master_id,point_id,title,status,created_at,updated_at").order("updated_at",{ascending:false}).limit(150),sb.from("order_messages").select("order_id").is("read_at",null).eq("side","master")]);
  if(a.error)return;
- const u=await sb.from("order_messages").select("order_id").is("read_at",null).eq("side","master");
  const m={};(u.data||[]).forEach(x=>m[x.order_id]=(m[x.order_id]||0)+1);
  S.ords=(a.data||[]).map(o=>({...o,un:m[o.id]||0}));S.unr=S.ords.reduce((n,o)=>n+o.un,0)}
 async function loadThread(id){
- await sb.rpc("order_open",{p_order:id});
- const o=await sb.from("orders").select("id,master_id,point_id,title,status").eq("id",id).single();
- const m=await sb.from("order_messages").select("id,sender,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id");
+ const [o,m]=await Promise.all([sb.from("orders").select("id,master_id,point_id,title,status").eq("id",id).single(),sb.from("order_messages").select("id,sender,side,body,created_at,read_at").eq("order_id",id).order("created_at").order("id")]);
  if(o.error||m.error){toast(err(o.error||m.error));return false}
- S.od=o.data;S.omsgs=m.data||[];return true}
+ S.od=o.data;S.omsgs=m.data||[];
+ if(S.omsgs.some(x=>x.side=="master"&&!x.read_at)){const now=new Date().toISOString();S.omsgs.forEach(x=>{if(x.side=="master"&&!x.read_at)x.read_at=now});S.ords.forEach(x=>{if(x.id==id)x.un=0});S.unr=S.ords.reduce((n,x)=>n+x.un,0);sb.rpc("order_open",{p_order:id})}
+ return true}
 const sig=()=>{const t=S.stack[S.stack.length-1];return t&&t.v=="ord"?JSON.stringify(S.omsgs.map(m=>[m.id,m.read_at]))+(S.od&&S.od.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]))};
 function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["ord","📦"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")&&!(k=="ord"&&!canOrd())).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}${k=="ord"&&S.unr?` <b class="rd">${S.unr}</b>`:""}</button>`).join("")}</div></nav>`}
 
@@ -326,14 +325,15 @@ const A={
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S={...S,v:"login",me:null,stack:[]};render()},
  x(){close()},async yes(){const f=R.fn;close();await f()},
- async back(){S.stack.pop();S.draft="";render();if(canOrd()){const a=sig();await loadOrders();if(sig()!=a&&!sh.innerHTML)render()}},
+ async back(){S.stack.pop();S.draft="";render();if(canOrd()){const a=sig();loadOrders().then(()=>{if(sig()!=a&&!sh.innerHTML)render()})}},
  om(e,i){S.om=i;render()},
  async ord(e,i){S.draft="";if(await loadThread(+i))push({v:"ord",id:+i})},
  async ordref(){if(await loadThread(S.od.id))render()},
- async ost(e,i){const{error}=await sb.rpc("order_set_status",{p_order:S.od.id,p_status:i});if(error)return toast(err(error));await loadThread(S.od.id);await loadOrders();render()},
+ async ost(e,i){const id=S.od.id,old=S.od.status;if(i==old)return;S.od.status=i;S.ords.forEach(x=>{if(x.id==id)x.status=i});render();
+  const{error}=await sb.rpc("order_set_status",{p_order:id,p_status:i});if(error){S.od.status=old;S.ords.forEach(x=>{if(x.id==id)x.status=old});render();return toast(err(error))}toast("Статус: "+OS[i][0])},
  async msend(){const i=$("#mt"),t=i.value.trim();if(!t)return;i.disabled=true;
   const{error}=await sb.rpc("order_send",{p_order:S.od.id,p_body:t});if(error){i.disabled=false;return toast(err(error))}
-  S.draft="";if(await loadThread(S.od.id)){await loadOrders();render()}},
+  S.draft="";if(await loadThread(S.od.id))render()},
 
  async refresh(){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()},
  async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate()},
@@ -399,7 +399,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
 document.addEventListener("change",e=>{if(e.target.id=="f_r"){keepP();personForm()}});
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login();if(e.key=="Enter"&&e.target.id=="mt")A.msend()});
 document.addEventListener("input",e=>{if(e.target.id=="mt")S.draft=e.target.value});
-setInterval(async()=>{if(document.hidden||S.v!="app"||!canOrd()||!navigator.onLine||sh.innerHTML)return;const t=S.stack[S.stack.length-1];if(t&&t.v!="ord")return;const a=sig();if(t){if(!await loadThread(t.id))return;await loadOrders()}else await loadOrders();if(sig()!=a)render()},15000);
+setInterval(async()=>{if(document.hidden||S.v!="app"||!canOrd()||!navigator.onLine||sh.innerHTML)return;const t=S.stack[S.stack.length-1];if(t&&t.v!="ord")return;const a=sig();if(t){if(!await loadThread(t.id))return}else await loadOrders();if(sig()!=a)render()},20000);
 addEventListener("online",render);addEventListener("offline",render);
 document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="app"&&!sh.innerHTML){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()}});
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
