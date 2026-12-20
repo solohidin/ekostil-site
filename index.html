@@ -35,7 +35,7 @@ h1{font-size:34px;margin:4px 0 14px;letter-spacing:-.5px}
 .pb{display:block;width:100%;background:var(--ac);color:#fff;border-radius:14px;padding:16px;font-weight:600;margin-top:10px}
 .sb{display:block;width:100%;padding:14px;color:var(--ac);border-radius:14px;background:rgba(120,120,128,.12);margin-top:8px}
 .sb.rd{color:var(--rd)}
-.fab{position:fixed;right:max(20px,calc(50% - 220px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:32px;background:var(--ac);color:#fff;font-size:34px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:6}
+.fab{position:fixed;right:max(20px,calc(50% - 220px));bottom:calc(84px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:32px;background:var(--ac);color:#fff;font-size:34px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:6}
 .bk{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;max-height:88%;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:21}
 .sheet h3{margin:0 0 12px;font-size:18px}
@@ -48,6 +48,7 @@ input{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radiu
 .scan .sb,.scan .pb{max-width:380px}
 .scan .sb{background:rgba(255,255,255,.14);color:#fff}
 #sm{min-height:44px;color:#ffd60a}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}.tabs div{display:flex;width:100%;max-width:480px}.tabs button{flex:1;padding:8px 0 6px;font-size:11px;color:var(--t2)}.tabs button i{display:block;font-style:normal;font-size:22px}.tabs .on{color:var(--ac)}.tabs b{font-size:12px}
 .bb{max-width:82%;padding:9px 12px;border-radius:16px;margin:0 0 8px;word-wrap:break-word;white-space:pre-wrap}.bb small{display:block;font-size:11px;opacity:.7;margin-top:3px;white-space:normal}.bb.me{margin-left:auto;background:var(--ac);color:#fff}.bb.ot{background:var(--card)}
 .cmp{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--ln);display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto}.cmp input{margin:0;flex:1}.cmp button{background:var(--ac);color:#fff;border-radius:12px;padding:0 18px;font-size:20px}
 .offb{position:fixed;left:0;right:0;top:0;background:var(--rd);color:#fff;text-align:center;font-size:14px;padding:4px;z-index:25}
@@ -67,13 +68,16 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const fm=n=>new Intl.NumberFormat("ru-RU").format(n);
 const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:TZ});
 const fd=s=>s.split("-").reverse().join(".");
+const addDay=x=>{const d=new Date(x+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)};
 const hm=t=>t?new Date(t).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:TZ}):"—";
 const ST={open:["Открыт","gr"],closed:["Закрыт","t2"],auto_closed:["Закрыт автоматически","or"],off:["Выходной","or"],off_auto:["Выходной (авто)","or"]};
 const isOff=s=>s=="off"||s=="off_auto";
 const OS={new:["Новый","or"],in_progress:["В работе","gr"],done:["Выполнен","t2"]};
 const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
 const bub=m=>`<div class="bb ${m.side=="master"?"me":"ot"}"><div>${esc(m.body)}</div><small>${m.side=="master"?"Вы":"Админ"} · отправлено ${stamp(m.created_at)} · ${m.read_at?"прочитано "+stamp(m.read_at):"не прочитано"}</small></div>`;
-let S={ords:[],unr:0,ord:null,msgs:[],draft:"",sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
+const tb=()=>`<nav class="tabs"><div>${[["rate","🔥","Рейтинг"],["appts","📅","Записи"],["days","🗓","Дни"],["orders","📦","Заказы"]].map(([k,i,l])=>`<button class="${S.v==k?"on":""}" data-a="${k}"><i>${i}</i>${l}${k=="orders"&&S.unr?` <b class="rd">${S.unr}</b>`:""}</button>`).join("")}</div></nav>`;
+const hd=r=>`<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center">${r||""}<button class="lk" data-a="me">👤</button></span></header>`;
+let S={rep:{},ords:[],unr:0,ord:null,msgs:[],draft:"",sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const sum=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
@@ -94,8 +98,8 @@ function err(e){const m=(e&&e.message)||String(e||"");
 
 /* ---------- данные ---------- */
 async function loadDays(){
- const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(kind,price,pay)").eq("master_id",S.me.id).order("day",{ascending:false}).limit(70);
- if(error)return toast(err(error));S.days=data||[]}
+ const [d,r]=await Promise.all([sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(kind,price,pay)").eq("master_id",S.me.id).order("day",{ascending:false}).limit(70),sb.from("reports").select("kind,date_to").eq("master_id",S.me.id).order("date_to",{ascending:false})]);
+ if(d.error)return toast(err(d.error));S.days=d.data||[];S.rep={};(r.data||[]).forEach(x=>{if(!S.rep[x.kind])S.rep[x.kind]=x.date_to})}
 async function loadDay(id){
  const{data,error}=await sb.from("days").select("id,day,status,manual,arrived_at,left_at,points(name),records(id,kind,name,price,pay,created_at),day_breaks(id,place,started_at,ended_at)").eq("id",id).single();
  if(error)return toast(err(error));data.records.sort((a,b)=>a.created_at.localeCompare(b.created_at));data.breaks=(data.day_breaks||[]).sort((a,b)=>a.started_at.localeCompare(b.started_at));S.day=data}
@@ -144,12 +148,13 @@ function render(){
  if(v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
  if(v=="scan"){app.innerHTML=`${off}<div class="scan"><video id="cam" playsinline muted></video><p style="margin:0 0 4px">${{open:"Наведите камеру на QR-код на терминале",close:"Закрытие дня: наведите камеру на QR-код на терминале",bstart:"Перерыв: наведите камеру на QR-код на терминале",bend:"Возвращение: наведите камеру на QR-код на терминале"}[S.sm]}</p><div id="sm"></div>${S.sm=="open"?`<button class="sb" data-a="offday">Выходной</button>`:""}<button class="sb" data-a="${S.sm=="open"?"back":"backday"}">Отмена</button></div>`;startCam();return}
  if(v=="me"){app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><span></span></header><main><h1>Профиль</h1><div class="grp">${it("",0,"Имя","",esc(S.me.name))}${it("",0,"Логин","",esc(S.me.login))}</div><button class="sb rd" data-a="out">Выйти</button></main>`;return}
-if(v=="orders"){app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="ordsref">↻</button></header><main><h1>Заказы</h1><div class="grp">${S.ords.map(o=>it("ord",o.id,esc(o.title),stamp(o.updated_at),`<span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span>${o.un?` <b class="rd">${o.un}</b>`:""} ›`)).join("")||`<div class="it t2" style="cursor:default">Заказов пока нет</div>`}</div><button class="pb" data-a="ordnew">Новый заказ</button></main>`;return}
+if(v=="orders"){app.innerHTML=`${off}${hd('<button class="lk" data-a="ordsref">↻</button>')}<main><h1>Заказы</h1><div class="grp">${S.ords.map(o=>it("ord",o.id,esc(o.title),stamp(o.updated_at),`<span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span>${o.un?` <b class="rd">${o.un}</b>`:""} ›`)).join("")||`<div class="it t2" style="cursor:default">Заказов пока нет</div>`}</div><button class="pb" data-a="ordnew">Новый заказ</button></main>${tb()}`;return}
  if(v=="order"){const o=S.ord;app.innerHTML=`${off}<header><button class="lk" data-a="ords">‹ Назад</button><button class="lk" data-a="ordref">↻</button></header><main style="padding-bottom:70px"><h1 style="font-size:26px">${esc(o.title)}</h1><p style="margin:0 0 12px"><span class="tag ${OS[o.status][1]}">${OS[o.status][0]}</span></p>${S.msgs.map(bub).join("")}</main><div class="cmp"><input id="mt" placeholder="Сообщение" value="${esc(S.draft)}"><button data-a="msend">➤</button></div>`;scrollTo(0,document.body.scrollHeight);return}
  if(v=="rate"){const med=["🥇","🥈","🥉"],fr=n=>Number(n).toLocaleString("ru-RU",{maximumFractionDigits:1});
   const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.sc?"on":""}" data-a="sc" data-i="${k}">${l}</button>`).join("")}</div>`;
   const rows=S.rate===null?`<div class="it t2" style="cursor:default">Загрузка…</div>`:S.rate.map((r,i)=>`<div class="it" style="cursor:default${r.r_master==S.me.id?";background:rgba(0,122,255,.12)":""}"><div>${med[i]||(i+1)+"."} ${esc(r.r_name)}${r.r_master==S.me.id?" (вы)":""}</div><span>🔥 ${fr(r.r_fire)}</span></div>`).join("")||`<div class="it t2" style="cursor:default">Пока пусто</div>`;
-  app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="rrefresh">↻</button></header><main><h1>Рейтинг</h1>${seg()}${sc}<div class="grp">${rows}</div><p class="t2" style="font-size:13px;margin:0 4px">Считаются закрытые дни: чем больше клиентов и выручка (до планки), тем больше баллов.</p></main>`;return}
+  app.innerHTML=`${off}${hd('<button class="lk" data-a="rrefresh">↻</button>')}<main><h1>Рейтинг</h1>${seg()}${sc}<div class="grp">${rows}</div><p class="t2" style="font-size:13px;margin:0 4px">Считаются закрытые дни: чем больше клиентов и выручка (до планки), тем больше баллов.</p></main>${tb()}`;return}
+ if(v=="appts"){app.innerHTML=`${off}${hd("")}<main><h1>Записи</h1><div class="big"><span class="t2">Здесь будут записи клиентов на вашу точку.<br>Раздел появится в одном из ближайших обновлений.</span></div></main>${tb()}`;return}
  if(v=="day"){const d=S.day;if(!d){S.v="days";return render()}
   const op=d.status=="open",c=S.c,o=isOff(d.status);
   const brk=(d.breaks||[]).map(b=>it("",0,esc(b.place||"Перерыв"),hm(b.started_at)+" — "+(b.ended_at?hm(b.ended_at):"идёт"),b.ended_at?Math.max(1,Math.round((new Date(b.ended_at)-new Date(b.started_at))/60000))+" мин":'<span class="or">идёт</span>')).join("");
@@ -161,7 +166,8 @@ if(v=="orders"){app.innerHTML=`${off}<header><button class="lk" data-a="back">�
    body=`${seg()}<div class="big"><span class="t2">${c=="service"?"Сумма услуг":"Сумма продаж"}</span><b>${fm(sum(d.records,c))}</b><div class="pays"><div><span>Нал</span><strong>${fm(rs.filter(r=>r.pay!="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div><div><span>Безнал</span><strong>${fm(rs.filter(r=>r.pay=="card").reduce((a,r)=>a+Number(r.price),0))}</strong></div></div><span class="t2">записей: ${rs.length}</span></div>${brk?`<h2>Перерывы</h2><div class="grp">${brk}</div>`:""}<div class="grp">${rs.map(r=>it(op?"row":"",r.id,esc(r.name),r.pay=="card"?"безнал":"нал",fm(r.price)+(op?" ›":""))).join("")||`<div class="it t2" style="cursor:default">Записей пока нет</div>`}</div>${op?`<button class="pb" data-a="addrow">${c=="service"?"Добавить услугу":"Добавить продажу"}</button>${ob?`<button class="sb" data-a="bend">Вернулся с перерыва</button>`:`<button class="sb" data-a="bstart">Перерыв</button>`}<button class="sb rd" data-a="closeday">Закрыть день</button>`:`<p class="t2" style="text-align:center;font-size:14px">День закрыт, изменить записи нельзя.<br>Если нужна правка, обратитесь к владельцу.</p>`}`}
   app.innerHTML=`${off}<header><button class="lk" data-a="back">‹ Назад</button><button class="lk" data-a="refresh">↻</button></header><main><h1>${fd(d.day)}</h1>${head}${body}</main>`;return}
  const hasT=S.days.some(d=>d.day==today());
- app.innerHTML=`${off}<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center"><button class="lk" style="font-size:17px" data-a="orders">📦${S.unr?` <b class="rd">${S.unr}</b>`:""}</button><button class="lk" style="font-size:17px;font-weight:600" data-a="rate">🔥 Рейтинг</button><button class="lk" data-a="me">👤</button></span></header><main><h1>Мои дни</h1>${seg()}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${S.days.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}`}
+ const lastR=S.rep[S.c],shown=S.days.filter(d=>!lastR||d.day>lastR);
+ app.innerHTML=`${off}${hd("")}<main><h1>Мои дни</h1>${seg()}${lastR?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Текущий отчёт: с ${fd(addDay(lastR))}</p>`:""}${hasT&&S.days.find(d=>d.day==today()).status!="open"?`<p class="t2" style="margin:0 4px 12px;font-size:14px">Сегодняшний день уже закрыт. Новый можно открыть завтра.</p>`:""}<div class="grp">${shown.map(d=>{const o=isOff(d.status);return it("day",d.id,fd(d.day)+(d.day==today()?" · сегодня":""),o?"":esc(d.points?.name||""),o?tag(d.status):(d.status=="open"?tag("open")+" ":"")+fm(sum(d.records,S.c))+" ›")}).join("")||`<div class="it t2" style="cursor:default">Дней пока нет</div>`}</div></main>${hasT?"":`<button class="fab" data-a="scan">＋</button>`}${tb()}`}
 
 /* ---------- камера ---------- */
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -188,7 +194,9 @@ const A={
   const{data,error}=await sb.auth.signInWithPassword({email:l+"@ekostil.app",password:p});
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S.v="login";S.me=null;render()},
- me(){S.v="me";render()}, async orders(){await loadOrders();S.v="orders";render()},
+ me(){S.v="me";render()}, async orders(){S.v="orders";render();await loadOrders();if(S.v=="orders")render()},
+ appts(){S.v="appts";render()},
+ days(){S.v="days";render();loadDays().then(()=>{if(S.v=="days")render()})},
  async ordsref(){await loadOrders();render()},
  async ords(){S.ord=null;S.draft="";await loadOrders();S.v="orders";render()},
  async ord(e,i){S.draft="";if(await loadThread(+i)){S.v="order";render()}},
