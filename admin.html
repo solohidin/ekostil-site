@@ -77,7 +77,7 @@ const isOff=s=>s=="off"||s=="off_auto";
 const ROLE={super:"Руководитель",admin:"Администратор",owner:"Владелец",master:"Мастер",point:"Терминал точки",hr:"Админ по персоналу"};
 const CATN={service:"услуги",sale:"продажи",both:"услуги и продажи"};
 const KN={service:"Услуги",sale:"Продажи"};
-let S={v:"boot",tab:"rating",c:"service",scope:"today",rk:"service",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null,ords:[],unr:0,om:"act",od:null,omsgs:[],draft:""},R=null;
+let S={v:"boot",tab:"rating",c:"service",scope:"today",rk:"service",rm:"act",me:null,stack:[],pday:today(),people:[],points:[],reps:[],days:[],catalog:[],settings:{},since:"",rate:null,dd:null,ords:[],unr:0,om:"act",od:null,omsgs:[],draft:"",ap:[],sch:[],apw:0,pm:"ap",af:"wait",sday:today()},R=null;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${esc(i)}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
@@ -99,7 +99,10 @@ const lastTo=(id,k)=>{const r=S.reps.find(x=>x.master_id==id&&x.kind==k);return 
 const actDays=(id,k)=>{const l=lastTo(id,k);return mDays(id).filter(d=>!l||d.day>l)};
 function err(e){const m=(e&&e.message)||String(e||"");
  if(m.includes("open_days"))return"В этом периоде есть незакрытые дни. Выберите дату раньше";
- if(m.includes("bad_range"))return"Неверная дата завершения";
+ if(m.includes("bad_range"))return"Неверная дата или период (максимум 63 дня)";
+ if(m.includes("past"))return"Это время уже прошло";
+ if(m.includes("bad_point"))return"Выберите действующую точку";
+ if(m.includes("no_master"))return"Сначала запись должен принять мастер";
  if(m.includes("no_days"))return"У мастера ещё нет дней";
  if(m.includes("day_exists"))return"На эту дату день уже есть";
  if(m.includes("login_taken"))return"Такой логин уже занят";
@@ -153,7 +156,7 @@ async function afterLogin(user){
  if(p.role=="master"){location.href="index.html";return}
  if(p.role=="point"){location.href="terminal.html";return}
  S.me=p;if(!kinds().includes(S.c))S.c=kinds()[0];
- S.v="app";await loadBase();await loadOrders();render();if(S.tab=="rating")loadRate()}
+ S.v="app";await loadBase();await Promise.all([loadOrders(),loadPlan()]);render();if(S.tab=="rating")loadRate()}
 
 /* ---------- оболочка ---------- */
 const hdr=(l,r)=>`<header>${l}${r||""}</header>`;
@@ -211,7 +214,28 @@ function vSet(){
  if(!isHr())h+=`<h2>Данные</h2>`+grp(it("xl",0,"Выгрузка в Excel","","›"));
  h+=`<h2>Профиль</h2>`+grp(it("",0,"Имя","",esc(S.me.name))+it("",0,"Роль","",ROLE[S.me.role]+(S.me.cat?" · "+CATN[S.me.cat]:"")))+`<button class="sb rd" data-a="out">Выйти</button>`;
  return h}
-const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки",ord:"Заказы"};
+const TT={rating:"Рейтинг",rep:"Отчёты",mast:"Мастера",pts:"Точки",set:"Настройки",ord:"Заказы",plan:"График"};
+const AS={waiting:["Ждёт мастера","or"],accepted:["Принята","gr"],came:["Пришёл","gr"],no_show:["Не пришёл","rd"],cancelled:["Отменена","t2"]};
+const dOf=t=>new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ});
+const dl=d=>d==today()?"Сегодня":new Date(d+"T00:00:00").toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
+async function loadPlan(){if(!canOrd())return;
+ const[p,s]=await Promise.all([sb.from("appointments").select("id,point_id,starts_at,client,service,comment,status,master_id").gte("starts_at",addD(today(),-14)+"T00:00:00+07:00").order("starts_at").limit(400),sb.from("schedule").select("master_id,day,point_id").gte("day",addD(today(),-1)).lte("day",addD(today(),62))]);
+ if(p.error||s.error)return;S.ap=p.data||[];S.sch=s.data||[];S.apw=S.ap.filter(x=>x.status=="waiting"&&dOf(x.starts_at)>=today()).length}
+const apSig=()=>JSON.stringify(S.ap.map(x=>[x.id,x.status,x.master_id,x.starts_at]))+JSON.stringify(S.sch);
+function vPlan(){return`<div class="seg">${[["ap","Записи"],["sc","Расписание"]].map(([k,l])=>`<button class="${k==S.pm?"on":""}" data-a="pm" data-i="${k}">${l}</button>`).join("")}</div>`+(S.pm=="sc"?vSch():vAp())}
+function vAp(){
+ const t=today(),f=S.af;
+ let L=S.ap.filter(x=>f=="past"?dOf(x.starts_at)<t:dOf(x.starts_at)>=t&&(f=="fut"||x.status=="waiting"));if(f=="past")L=L.slice().reverse();
+ let h="",cur="";
+ L.forEach(x=>{const d=dOf(x.starts_at);if(d!=cur){if(cur)h+="</div>";cur=d;h+=`<h2>${dl(d)}</h2><div class="grp">`}
+  h+=it("ap",x.id,hm(x.starts_at)+" · "+esc(x.client),esc(pn(x.point_id))+(x.service?" · "+esc(x.service):"")+(x.master_id?" · "+esc(nm(x.master_id)):""),`<span class="tag ${AS[x.status][1]}">${AS[x.status][0]}</span> ›`)});
+ if(cur)h+="</div>";
+ return`<button class="pb" style="margin:0 0 12px" data-a="apnew">Новая запись</button><div class="seg">${[["wait","Ждут мастера"],["fut","Предстоящие"],["past","Прошедшие"]].map(([k,l])=>`<button class="${k==f?"on":""}" data-a="af" data-i="${k}">${l}</button>`).join("")}</div>`+(h||grp(none("Записей нет")))}
+function vSch(){
+ const d=S.sday;
+ return`<div class="nav"><button data-a="sd" data-i="-1">‹</button><b>${dl(d)}</b><button data-a="sd" data-i="1">›</button></div>`+grp(masters().map(m=>{const r=S.sch.find(x=>x.master_id==m.id&&x.day==d);
+  return it("sch",m.id,esc(m.name),"",r?(r.point_id?`<span class="gr">${esc(pn(r.point_id))}</span>`:'<span class="or">Выходной</span>')+" ›":'<span class="t2">не назначен ›</span>')}).join("")||none("Мастеров нет"))+`<p class="t2" style="font-size:13px;margin:0 4px">Нажмите на мастера, чтобы назначить точку или выходной на день или на период.</p>`}
+function apForm(){sheet(`<h3>${R.id?"Запись":"Новая запись"}</h3><label>Точка<select id="a1">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]),R.pt)}</select></label><label>Дата<input id="a2" type="date" value="${R.d}"></label><label>Время<input id="a3" type="time" value="${R.t}"></label><label>Клиент (имя или псевдоним)<input id="a4" value="${esc(R.c)}"></label><label>Услуга<input id="a5" list="dl2" value="${esc(R.s)}"><datalist id="dl2">${S.catalog.filter(c=>c.kind=="service"&&!c.hidden).map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist></label><label>Комментарий<input id="a6" value="${esc(R.m)}"></label><button class="pb" data-a="apsave">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)}
 const OS={new:["Новый","or"],in_progress:["В работе","gr"],done:["Выполнен","t2"]};
 const canOrd=()=>isSuper()||isHr();
 const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
@@ -228,7 +252,7 @@ async function loadThread(id){
  if(S.omsgs.some(x=>x.side=="master"&&!x.read_at)){const now=new Date().toISOString();S.omsgs.forEach(x=>{if(x.side=="master"&&!x.read_at)x.read_at=now});S.ords.forEach(x=>{if(x.id==id)x.un=0});S.unr=S.ords.reduce((n,x)=>n+x.un,0);sb.rpc("order_open",{p_order:id})}
  return true}
 const sig=()=>{const t=S.stack[S.stack.length-1];return t&&t.v=="ord"?JSON.stringify(S.omsgs.map(m=>[m.id,m.read_at]))+(S.od&&S.od.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]))};
-function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["ord","📦"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")&&!(k=="ord"&&!canOrd())).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}${k=="ord"&&S.unr?` <b class="rd">${S.unr}</b>`:""}</button>`).join("")}</div></nav>`}
+function tabbar(){return`<nav class="tabs"><div>${[["rating","🔥"],["rep","📋"],["mast","👥"],["pts","📍"],["ord","📦"],["plan","🗓"],["set","⚙️"]].filter(([k])=>!(isHr()&&k=="rep")&&!((k=="ord"||k=="plan")&&!canOrd())).map(([k,i])=>`<button class="${S.tab==k?"on":""}" data-a="tab" data-i="${k}"><i>${i}</i>${TT[k]}${k=="ord"&&S.unr?` <b class="rd">${S.unr}</b>`:""}${k=="plan"&&S.apw?` <b class="rd">${S.apw}</b>`:""}</button>`).join("")}</div></nav>`}
 
 /* ---------- вложенные страницы ---------- */
 function pRep(t){
@@ -276,7 +300,7 @@ function render(){
  if(S.v=="login"){app.innerHTML=`<div class="pad"><h1>ЭкоСтиль</h1><div class="grp" style="padding:4px 14px"><label>Логин<input id="l1" autocomplete="username" autocapitalize="none"></label><label>Пароль<input id="l2" type="password" autocomplete="current-password"></label></div><button class="pb" data-a="login">Войти</button></div>`;return}
  const top=S.stack[S.stack.length-1];
  if(top){const P={rep:pRep,frep:pFrep,mst:pMst,day:pDay,cat:pCat,ptsE:pPtsE,ppl:pPpl,person:pPerson,prm:pPrm,ord:pOrd}[top.v];app.innerHTML=off+P(top);if(top.v=="ord")scrollTo(0,document.body.scrollHeight);return}
- const T={rating:vRating,rep:vReps,mast:vMast,pts:vPts,set:vSet,ord:vOrd}[S.tab];
+ const T={rating:vRating,rep:vReps,mast:vMast,pts:vPts,set:vSet,ord:vOrd,plan:vPlan}[S.tab];
  app.innerHTML=`${off}${hdr(`<span class="t2">${esc(S.me.name)}</span>`,ref)}<main><h1>${TT[S.tab]}</h1>${T()}</main>${tabbar()}`}
 
 /* ---------- формы ---------- */
@@ -291,7 +315,7 @@ const keepP=()=>{R.role=val("f_r")||R.role;R.name=val("f_n");R.login=val("f_l");
 
 /* ---------- действия ---------- */
 const top=()=>S.stack[S.stack.length-1];
-async function reload(){await loadBase();await loadOrders();if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
+async function reload(){await loadBase();await Promise.all([loadOrders(),loadPlan()]);if(S.stack.length&&top().v=="day")await loadDD(top().id);render()}
 async function newTmp(){return supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"eco-tmp"}})}
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";e.onload=ok;e.onerror=()=>no(new Error("Не удалось загрузить библиотеку Excel. Проверьте интернет"));document.head.appendChild(e)})}
 async function doExport(from,to){
@@ -336,7 +360,23 @@ const A={
   S.draft="";if(await loadThread(S.od.id))render()},
 
  async refresh(){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()},
- async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate()},
+ async tab(e,i){S.tab=i;S.stack=[];render();if(i=="rating")loadRate();if(i=="plan"){const a=apSig();loadPlan().then(()=>{if(S.tab=="plan"&&!S.stack.length&&!sh.innerHTML&&apSig()!=a)render()})}},
+ pm(e,i){S.pm=i;render()},af(e,i){S.af=i;render()},
+ sd(e,i){const n=addD(S.sday,+i);if(n<addD(today(),-1)||n>addD(today(),62))return;S.sday=n;render()},
+ apnew(){R={id:null,pt:(S.points.find(p=>p.active)||{}).id,d:today(),t:"12:00",c:"",s:"",m:""};apForm()},
+ apedit(){const x=S.ap.find(y=>y.id==R.id);R={id:x.id,pt:x.point_id,d:dOf(x.starts_at),t:hm(x.starts_at),c:x.client,s:x.service||"",m:x.comment||""};apForm()},
+ async apsave(){const c=val("a4").trim(),d=val("a2"),t=val("a3"),p=val("a1");if(!c)return toast("Введите имя клиента");if(!d||!t||!p)return toast("Заполните точку, дату и время");
+  const a={p_point:+p,p_day:d,p_time:t,p_client:c,p_service:val("a5"),p_comment:val("a6")};
+  const{error}=R.id?await sb.rpc("appt_edit",{p_id:R.id,...a}):await sb.rpc("appt_create",a);
+  if(error)return toast(err(error));close();await loadPlan();render();toast("Сохранено")},
+ ap(e,i){const x=S.ap.find(y=>y.id==i);if(!x)return;R={id:x.id};
+  sheet(`<h3>${esc(x.client)}</h3><div class="grp">${it("",0,"Время","",dl(dOf(x.starts_at))+", "+hm(x.starts_at))}${it("",0,"Точка","",esc(pn(x.point_id)))}${x.service?it("",0,"Услуга","",esc(x.service)):""}${x.comment?it("",0,"Комментарий","",esc(x.comment)):""}${it("",0,"Статус","",`<span class="tag ${AS[x.status][1]}">${AS[x.status][0]}</span>`)}${x.master_id?it("",0,"Мастер","",esc(nm(x.master_id))):""}</div>${x.status!="came"?`<button class="pb" data-a="aset" data-i="came">Пришёл</button>`:""}${x.status!="no_show"?`<button class="sb" data-a="aset" data-i="no_show">Не пришёл</button>`:""}${x.status!="cancelled"?`<button class="sb rd" data-a="aset" data-i="cancelled">Отменить запись</button>`:""}${x.status!="waiting"?`<button class="sb" data-a="aset" data-i="waiting">Вернуть в ожидание мастера</button>`:""}<button class="sb" data-a="apedit">Изменить</button><button class="sb" data-a="x">Закрыть</button>`)},
+ async aset(e,i){const{error}=await sb.rpc("appt_set_status",{p_id:R.id,p_status:i});if(error)return toast(err(error));close();await loadPlan();render();toast("Готово")},
+ sch(e,i){const r=S.sch.find(x=>x.master_id==i&&x.day==S.sday);R={mid:i};
+  sheet(`<h3>${esc(nm(i))}</h3><label>Что назначить<select id="s1">${opts([["point","Работает на точке"],["off","Выходной"],["clear","Убрать отметку"]],r&&!r.point_id?"off":"point")}</select></label><label>Точка<select id="s2">${opts(S.points.filter(p=>p.active).map(p=>[p.id,p.name]),r&&r.point_id)}</select></label><label>С<input id="s3" type="date" value="${S.sday}"></label><label>По (включительно)<input id="s4" type="date" value="${S.sday}"></label><button class="pb" data-a="sch2">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async sch2(){const a=val("s3"),b=val("s4"),m=val("s1");if(!a||!b||b<a)return toast("Проверьте даты");if(m=="point"&&!val("s2"))return toast("Выберите точку");
+  const{error}=await sb.rpc("schedule_set",{p_master:R.mid,p_from:a,p_to:b,p_mode:m,p_point:m=="point"?+val("s2"):null});
+  if(error)return toast(err(error));close();await loadPlan();render();toast("Сохранено")},
  kind(e,i){S.c=i;render();if(S.tab=="rating"&&!S.stack.length)loadRate()},
  scope(e,i){S.scope=i;loadRate()},rkind(e,i){S.rk=i;loadRate()},rm(e,i){S.rm=i;render()},
  pd(e,i){S.pday=addD(S.pday,+i);render()},
@@ -400,6 +440,7 @@ document.addEventListener("change",e=>{if(e.target.id=="f_r"){keepP();personForm
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login();if(e.key=="Enter"&&e.target.id=="mt")A.msend()});
 document.addEventListener("input",e=>{if(e.target.id=="mt")S.draft=e.target.value});
 setInterval(async()=>{if(document.hidden||S.v!="app"||!canOrd()||!navigator.onLine||sh.innerHTML)return;const t=S.stack[S.stack.length-1];if(t&&t.v!="ord")return;const a=sig();if(t){if(!await loadThread(t.id))return}else await loadOrders();if(sig()!=a)render()},20000);
+setInterval(async()=>{if(document.hidden||S.v!="app"||!canOrd()||!navigator.onLine||sh.innerHTML||S.stack.length)return;const a=apSig();await loadPlan();if(apSig()!=a&&!sh.innerHTML)render()},30000);
 addEventListener("online",render);addEventListener("offline",render);
 document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="app"&&!sh.innerHTML){await reload();if(S.tab=="rating"&&!S.stack.length)loadRate()}});
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
