@@ -48,6 +48,7 @@ input{display:block;width:100%;margin-top:4px;padding:13px;border:0;border-radiu
 .scan .sb,.scan .pb{max-width:380px}
 .scan .sb{background:rgba(255,255,255,.14);color:#fff}
 #sm{min-height:44px;color:#ffd60a}
+h2{font-size:13px;color:var(--t2);text-transform:uppercase;margin:18px 0 6px 4px;font-weight:500}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}.tabs div{display:flex;width:100%;max-width:480px}.tabs button{flex:1;padding:8px 0 6px;font-size:11px;color:var(--t2)}.tabs button i{display:block;font-style:normal;font-size:22px}.tabs .on{color:var(--ac)}.tabs b{font-size:12px}
 .bb{max-width:82%;padding:9px 12px;border-radius:16px;margin:0 0 8px;word-wrap:break-word;white-space:pre-wrap}.bb small{display:block;font-size:11px;opacity:.7;margin-top:3px;white-space:normal}.bb.me{margin-left:auto;background:var(--ac);color:#fff}.bb.ot{background:var(--card)}
 .cmp{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--ln);display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto}.cmp input{margin:0;flex:1}.cmp button{background:var(--ac);color:#fff;border-radius:12px;padding:0 18px;font-size:20px}
@@ -75,9 +76,9 @@ const isOff=s=>s=="off"||s=="off_auto";
 const OS={new:["Новый","or"],in_progress:["В работе","gr"],done:["Выполнен","t2"]};
 const stamp=t=>(new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ})==today()?"":new Date(t).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:TZ})+" ")+hm(t);
 const bub=m=>`<div class="bb ${m.side=="master"?"me":"ot"}"><div>${esc(m.body)}</div><small>${m.side=="master"?"Вы":"Админ"} · отправлено ${stamp(m.created_at)} · ${m.read_at?"прочитано "+stamp(m.read_at):"не прочитано"}</small></div>`;
-const tb=()=>`<nav class="tabs"><div>${[["rate","🔥","Рейтинг"],["appts","📅","Записи"],["days","🗓","Дни"],["orders","📦","Заказы"]].map(([k,i,l])=>`<button class="${S.v==k?"on":""}" data-a="${k}"><i>${i}</i>${l}${k=="orders"&&S.unr?` <b class="rd">${S.unr}</b>`:""}</button>`).join("")}</div></nav>`;
+const tb=()=>`<nav class="tabs"><div>${[["rate","🔥","Рейтинг"],["appts","📅","Записи"],["days","🗓","Дни"],["orders","📦","Заказы"]].map(([k,i,l])=>`<button class="${S.v==k?"on":""}" data-a="${k}"><i>${i}</i>${l}${k=="orders"&&S.unr?` <b class="rd">${S.unr}</b>`:""}${k=="appts"&&S.apw?` <b class="rd">${S.apw}</b>`:""}</button>`).join("")}</div></nav>`;
 const hd=r=>`<header><span class="t2">${esc(S.me.name)}</span><span style="display:flex;gap:18px;align-items:center">${r||""}<button class="lk" data-a="me">👤</button></span></header>`;
-let S={rep:{},ords:[],unr:0,ord:null,msgs:[],draft:"",sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
+let S={ap:[],sch:[],pts:[],apw:0,rep:{},ords:[],unr:0,ord:null,msgs:[],draft:"",sm:"open",place:"",v:"boot",sc:"today",rate:null,c:"service",me:null,days:[],cat:[],day:null},R=null,stream=null,busy=false;
 const toast=m=>{const t=$("#tt");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2800)};
 const tag=k=>`<span class="tag ${ST[k][1]}">${ST[k][0]}</span>`;
 const sum=(rs,k)=>(rs||[]).filter(r=>r.kind==k).reduce((a,r)=>a+Number(r.price),0);
@@ -85,6 +86,10 @@ const cnt=(rs,k)=>(rs||[]).filter(r=>r.kind==k).length;
 const seg=()=>`<div class="seg">${[["service","Услуги"],["sale","Продажи"]].map(([k,l])=>`<button class="${k==S.c?"on":""}" data-a="cat" data-i="${k}">${l}</button>`).join("")}</div>`;
 const it=(a,i,t,s,r)=>`<div class="it" ${a?`data-a="${a}" data-i="${i}"`:'style="cursor:default"'}><div>${t}${s?`<small>${s}</small>`:""}</div><span>${r??"›"}</span></div>`;
 function err(e){const m=(e&&e.message)||String(e||"");
+ if(m.includes("not_working"))return"В этот день вы не работаете на этой точке";
+ if(m.includes("not_waiting"))return"Эту запись уже приняли";
+ if(m.includes("past"))return"Это время уже прошло";
+ if(m.includes("forbidden"))return"Нет прав на это действие";
  if(m.includes("qr_invalid"))return"Код устарел или уже использован. Нажмите «Получить код» на терминале ещё раз";
  if(m.includes("day_exists"))return"День на сегодня уже есть";
  if(m.includes("cannot_close"))return"Не удалось закрыть день";
@@ -116,6 +121,14 @@ async function loadThread(id){
  return true}
 const sig=()=>S.v=="order"?JSON.stringify(S.msgs.map(m=>[m.id,m.read_at]))+(S.ord&&S.ord.status):JSON.stringify(S.ords.map(o=>[o.id,o.un,o.status]));
 function devId(){let d;try{d=localStorage.getItem("eco_dev");if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));localStorage.setItem("eco_dev",d)}}catch(e){d="tmp-"+Math.random().toString(36).slice(2)+Date.now()}return d}
+const AS={waiting:["Ждёт мастера","or"],accepted:["Принята","gr"],came:["Пришёл","gr"],no_show:["Не пришёл","rd"],cancelled:["Отменена","t2"]};
+const dOf=t=>new Date(t).toLocaleDateString("sv-SE",{timeZone:TZ});
+const dl=d=>d==today()?"Сегодня":new Date(d+"T00:00:00").toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
+const pnm=id=>(S.pts.find(p=>p.id==id)||{}).name||"—";
+async function loadAppts(){
+ const a=today();
+ const[p,s,po]=await Promise.all([sb.from("appointments").select("id,point_id,starts_at,client,service,comment,status,master_id,created_by").gte("starts_at",a+"T00:00:00+07:00").order("starts_at").limit(150),sb.from("schedule").select("day,point_id").gte("day",a).order("day").limit(10),sb.from("points").select("id,name,active")]);
+ if(p.error||s.error||po.error)return;S.ap=p.data||[];S.sch=s.data||[];S.pts=po.data||[];S.apw=S.ap.filter(x=>x.status=="waiting").length}
 async function loadRate(){S.rate=null;render();
  const{data,error}=await sb.rpc("rating_scores",{p_kind:S.c,p_scope:S.sc});
  if(error){toast(err(error));S.rate=[]}else S.rate=data||[];render()}
@@ -129,7 +142,7 @@ async function afterLogin(user){
  if(dv.data=="other"){await sb.auth.signOut();S.v="login";render();return toast("Этот профиль привязан к другому телефону. Обратитесь к руководителю")}
  S.me=p;
  const c=await sb.from("catalog").select("kind,name").eq("hidden",false).order("sort").order("name");S.cat=c.data||[];
- await loadDays();await loadOrders();S.v="days";render()}
+ await Promise.all([loadDays(),loadOrders(),loadAppts()]);S.v="days";render()}
 
 /* ---------- экраны ---------- */
 function sheet(h){sh.innerHTML=`<div class="bk" data-a="x"></div><div class="sheet">${h}</div>`}
@@ -154,7 +167,13 @@ if(v=="orders"){app.innerHTML=`${off}${hd('<button class="lk" data-a="ordsref">�
   const sc=`<div class="seg">${[["today","Сегодня"],["week","Неделя"]].map(([k,l])=>`<button class="${k==S.sc?"on":""}" data-a="sc" data-i="${k}">${l}</button>`).join("")}</div>`;
   const rows=S.rate===null?`<div class="it t2" style="cursor:default">Загрузка…</div>`:S.rate.map((r,i)=>`<div class="it" style="cursor:default${r.r_master==S.me.id?";background:rgba(0,122,255,.12)":""}"><div>${med[i]||(i+1)+"."} ${esc(r.r_name)}${r.r_master==S.me.id?" (вы)":""}</div><span>🔥 ${fr(r.r_fire)}</span></div>`).join("")||`<div class="it t2" style="cursor:default">Пока пусто</div>`;
   app.innerHTML=`${off}${hd('<button class="lk" data-a="rrefresh">↻</button>')}<main><h1>Рейтинг</h1>${seg()}${sc}<div class="grp">${rows}</div><p class="t2" style="font-size:13px;margin:0 4px">Считаются закрытые дни: чем больше клиентов и выручка (до планки), тем больше баллов.</p></main>${tb()}`;return}
- if(v=="appts"){app.innerHTML=`${off}${hd("")}<main><h1>Записи</h1><div class="big"><span class="t2">Здесь будут записи клиентов на вашу точку.<br>Раздел появится в одном из ближайших обновлений.</span></div></main>${tb()}`;return}
+ if(v=="appts"){
+  let h="",cur="";
+  S.ap.forEach(x=>{const d=dOf(x.starts_at);if(d!=cur){if(cur)h+="</div>";cur=d;h+=`<h2>${dl(d)}</h2><div class="grp">`}
+   h+=it("ap",x.id,hm(x.starts_at)+" · "+esc(x.client),esc(pnm(x.point_id))+(x.service?" · "+esc(x.service):"")+(x.master_id==S.me.id?" · вы":""),`<span class="tag ${AS[x.status][1]}">${AS[x.status][0]}</span> ›`)});
+  if(cur)h+="</div>";
+  const sc=S.sch.length?`<h2>Моё расписание</h2><div class="grp">${S.sch.slice(0,7).map(r=>it("",0,dl(r.day),"",r.point_id?esc(pnm(r.point_id)):'<span class="or">Выходной</span>')).join("")}</div>`:"";
+  app.innerHTML=`${off}${hd('<button class="lk" data-a="apref">↻</button>')}<main><h1>Записи</h1><button class="pb" style="margin:0 0 6px" data-a="apnew">Новая запись</button>${h||`<div class="big"><span class="t2">Записей на вашу точку пока нет</span></div>`}${sc}</main>${tb()}`;return}
  if(v=="day"){const d=S.day;if(!d){S.v="days";return render()}
   const op=d.status=="open",c=S.c,o=isOff(d.status);
   const brk=(d.breaks||[]).map(b=>it("",0,esc(b.place||"Перерыв"),hm(b.started_at)+" — "+(b.ended_at?hm(b.ended_at):"идёт"),b.ended_at?Math.max(1,Math.round((new Date(b.ended_at)-new Date(b.started_at))/60000))+" мин":'<span class="or">идёт</span>')).join("");
@@ -195,7 +214,17 @@ const A={
   if(error)return toast(err(error));await afterLogin(data.user)},
  async out(){await sb.auth.signOut();S.v="login";S.me=null;render()},
  me(){S.v="me";render()}, async orders(){S.v="orders";render();await loadOrders();if(S.v=="orders")render()},
- appts(){S.v="appts";render()},
+ appts(){S.v="appts";render();loadAppts().then(()=>{if(S.v=="appts")render()})},
+ apref(){loadAppts().then(()=>{if(S.v=="appts")render()})},
+ apnew(){const f=(S.sch.find(r=>r.day==today()&&r.point_id)||{}).point_id||((S.days.find(d=>d.day==today())||{}).point_id)||(S.pts.find(p=>p.active)||{}).id;R={fn:()=>{}};
+  sheet(`<h3>Новая запись</h3><label>Точка<select id="a1">${S.pts.filter(p=>p.active).map(p=>`<option value="${p.id}" ${p.id==f?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label><label>Дата<input id="a2" type="date" value="${today()}"></label><label>Время<input id="a3" type="time" value="12:00"></label><label>Клиент (имя или псевдоним)<input id="a4"></label><label>Услуга<input id="a5" list="dl2"><datalist id="dl2">${S.cat.filter(c=>c.kind=="service").map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist></label><label>Комментарий<input id="a6"></label><button class="pb" data-a="apsave">Сохранить</button><button class="sb" data-a="x">Отмена</button>`)},
+ async apsave(){const g=id=>$("#"+id).value,c=g("a4").trim(),d=g("a2"),t=g("a3"),p=g("a1");if(!c)return toast("Введите имя клиента");if(!d||!t||!p)return toast("Заполните точку, дату и время");
+  const{error}=await sb.rpc("appt_create",{p_point:+p,p_day:d,p_time:t,p_client:c,p_service:g("a5"),p_comment:g("a6")});
+  if(error)return toast(err(error));close();await loadAppts();render();toast("Запись добавлена")},
+ ap(e,i){const x=S.ap.find(y=>y.id==i);if(!x)return;R={fn:()=>{},id:x.id};const mine=x.master_id==S.me.id;
+  sheet(`<h3>${esc(x.client)}</h3><div class="grp">${it("",0,"Время","",dl(dOf(x.starts_at))+", "+hm(x.starts_at))}${it("",0,"Точка","",esc(pnm(x.point_id)))}${x.service?it("",0,"Услуга","",esc(x.service)):""}${x.comment?it("",0,"Комментарий","",esc(x.comment)):""}${it("",0,"Статус","",`<span class="tag ${AS[x.status][1]}">${AS[x.status][0]}</span>`)}</div>${x.status=="waiting"?`<button class="pb" data-a="apacc">Принять</button>`:""}${mine&&x.status!="came"?`<button class="${x.status=="waiting"?"sb":"pb"}" data-a="aset" data-i="came">Пришёл</button>`:""}${mine&&x.status!="no_show"?`<button class="sb" data-a="aset" data-i="no_show">Не пришёл</button>`:""}${mine&&x.status!="cancelled"||x.status=="waiting"&&x.created_by==S.me.id?`<button class="sb rd" data-a="aset" data-i="cancelled">Отменить запись</button>`:""}${mine?`<button class="sb" data-a="aset" data-i="waiting">Отказаться, вернуть на точку</button>`:""}<button class="sb" data-a="x">Закрыть</button>`)},
+ async apacc(){const{error}=await sb.rpc("appt_accept",{p_id:R.id});if(error){await loadAppts();close();render();return toast(err(error))}close();await loadAppts();render();toast("Запись принята")},
+ async aset(e,i){const{error}=await sb.rpc("appt_set_status",{p_id:R.id,p_status:i});if(error)return toast(err(error));close();await loadAppts();render();toast("Готово")},
  days(){S.v="days";render();loadDays().then(()=>{if(S.v=="days")render()})},
  async ordsref(){await loadOrders();render()},
  async ords(){S.ord=null;S.draft="";await loadOrders();S.v="orders";render()},
@@ -238,9 +267,9 @@ const A={
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const f=A[b.dataset.a];f&&f(e,b.dataset.i)});
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.v=="login")A.login();if(e.key=="Enter"&&S.v=="order"&&e.target.id=="mt")A.msend()});
 document.addEventListener("input",e=>{if(e.target.id=="mt")S.draft=e.target.value});
-setInterval(async()=>{if(document.hidden||!S.me||!navigator.onLine||sh.innerHTML)return;const v=S.v;if(v!="order"&&v!="orders"&&v!="days")return;const a=sig();if(v=="order"){if(!await loadThread(S.ord.id))return}else await loadOrders();if(sig()!=a)render()},15000);
+setInterval(async()=>{if(document.hidden||!S.me||!navigator.onLine||sh.innerHTML)return;const v=S.v;if(v!="order"&&v!="orders"&&v!="days"&&v!="appts")return;if(v=="appts"){const a=JSON.stringify(S.ap.map(x=>[x.id,x.status,x.master_id]));await loadAppts();if(JSON.stringify(S.ap.map(x=>[x.id,x.status,x.master_id]))!=a)render();return}const a=sig();if(v=="order"){if(!await loadThread(S.ord.id))return}else await loadOrders();if(sig()!=a)render()},15000);
 addEventListener("online",render);addEventListener("offline",render);
-document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="days"&&S.me){await loadDays();await loadOrders();render()}});
+document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&S.v=="days"&&S.me){await Promise.all([loadDays(),loadOrders(),loadAppts()]);render()}});
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)await afterLogin(data.session.user);else{S.v="login";render()}})();
 })();
 </script></body></html>
